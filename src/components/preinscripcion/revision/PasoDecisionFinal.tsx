@@ -439,10 +439,10 @@ export default function PasoDecisionFinal({
                         GRADO Y TURNO
                       </Typography>
                       <Typography variant="subtitle1" fontWeight={700} color="text.primary">
-                        {cupoInfo.grado_nombre}
+                        {cupoInfo.grado_nombre || preinscripcion.grado_nombre || 'Grado asignado'}
                       </Typography>
                       <Typography variant="caption" color={accent} fontWeight={600}>
-                        Turno: {cupoInfo.turno_nombre} ({cupoInfo.periodo_nombre})
+                        Turno: {cupoInfo.turno_nombre || preinscripcion.turno_nombre || 'Turno'} ({cupoInfo.periodo_nombre || preinscripcion.periodo_nombre || 'Gestión'})
                       </Typography>
                     </Grid>
 

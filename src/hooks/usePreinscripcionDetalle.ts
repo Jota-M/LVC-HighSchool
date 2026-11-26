@@ -102,23 +102,15 @@ export const usePreinscripcionDetalle = (id: string | string[]) => {
       );
 
       const dispData = ((response as any)?.data ?? response) as any;
-      console.log('🔍 [verificarCuposDisponibles]', {
-        grado_id: preinscripcion.grado_id,
-        turno_id: preinscripcion.turno_preferido_id,
-        periodo_id: preinscripcion.periodo_academico_id,
-        preinscripcion_id: preinscripcion.id,
-        tiene_cupos: dispData?.tiene_cupos,
-        cupos_disponibles: dispData?.cupos_disponibles,
-        cupos_ocupados: dispData?.cupos_ocupados,
-        cupos_totales: dispData?.cupos_totales,
-        mensaje: dispData?.mensaje,
-      });
       if (dispData?.tiene_cupos) {
         const cupoObj = dispData.cupo || {
           id: dispData.cupo_id || 0,
           periodo_academico_id: preinscripcion.periodo_academico_id,
+          periodo_nombre: preinscripcion.periodo_nombre,
           grado_id: preinscripcion.grado_id,
+          grado_nombre: preinscripcion.grado_nombre,
           turno_id: preinscripcion.turno_preferido_id,
+          turno_nombre: preinscripcion.turno_nombre,
           cupos_totales: dispData.cupos_totales ?? 0,
           cupos_ocupados: dispData.cupos_ocupados ?? 0,
           cupos_disponibles: dispData.cupos_disponibles ?? 0,
