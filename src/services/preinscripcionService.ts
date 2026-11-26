@@ -189,6 +189,7 @@ export const preinscripcionService = {
       if (options?.solo_aprobadas) {
         params.set('solo_aprobadas', 'true');
       }
+      params.set('_t', Date.now().toString());
 
       const response = await api.get<VerificarDisponibilidadResponse>(
         `/cupos/disponibilidad?${params}`

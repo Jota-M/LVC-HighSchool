@@ -101,7 +101,8 @@ export const usePreinscripcionDetalle = (id: string | string[]) => {
         }
       );
 
-      const dispData = response.data as any;
+      const dispData = ((response as any)?.data ?? response) as any;
+      console.log('🔍 [verificarCuposDisponibles]', { response, dispData });
       if (dispData?.tiene_cupos) {
         const cupoObj = dispData.cupo || {
           id: dispData.cupo_id || 0,
