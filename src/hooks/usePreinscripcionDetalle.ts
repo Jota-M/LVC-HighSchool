@@ -11,7 +11,7 @@ export const usePreinscripcionDetalle = (id: string | string[]) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  
+
   // Estados de los pasos
   const [activeStep, setActiveStep] = useState(0);
   const [notasDocumentos, setNotasDocumentos] = useState('');
@@ -52,20 +52,20 @@ export const usePreinscripcionDetalle = (id: string | string[]) => {
     try {
       setLoading(true);
       setError(null);
-      
+
       const preId = Array.isArray(id) ? id[0] : id;
       const data = await preinscripcionService.obtenerPorId(parseInt(preId));
       setPreinscripcion(data);
-      
+
       // Determinar paso activo según el estado
       const estadoPaso = determinarPasoSegunEstado(data.estado);
       setActiveStep(estadoPaso);
-      
+
       // 🆕 Si ya tiene cupo asignado, establecerlo
       if (data.cupo_preinscripcion_id) {
         setCupoSeleccionado(data.cupo_preinscripcion_id);
       }
-      
+
     } catch (err: any) {
       setError(err.message || 'Error al cargar la preinscripción');
       console.error('Error:', err);
@@ -90,7 +90,7 @@ export const usePreinscripcionDetalle = (id: string | string[]) => {
 
     try {
       setVerificandoCupo(true);
-      
+
       const response = await preinscripcionService.verificarDisponibilidad(
         preinscripcion.grado_id,
         preinscripcion.turno_preferido_id,
@@ -153,7 +153,7 @@ export const usePreinscripcionDetalle = (id: string | string[]) => {
         observaciones,
         notificarWhatsapp,
       });
-      
+
       await fetchPreinscripcion();
     } catch (err: any) {
       throw new Error(err.message || 'Error al cambiar estado');
@@ -251,24 +251,24 @@ export const usePreinscripcionDetalle = (id: string | string[]) => {
     saving,
     activeStep,
     setActiveStep,
-    
+
     // Notas
     notasVerificacionDatos,
     setNotasVerificacionDatos,
     notasDecisionFinal,
     setNotasDecisionFinal,
-    
+
     // Decisión final
     decisionFinal,
     setDecisionFinal,
-    
+
     // 🆕 Cupos
     cuposDisponibles,
     cupoSeleccionado,
     setCupoSeleccionado,
     verificandoCupo,
     verificarCuposDisponibles,
-    
+
     // Acciones
     aprobarDatos,
     cambiarEstado,

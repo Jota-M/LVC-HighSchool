@@ -33,6 +33,7 @@ import CalendarTodayOutlinedIcon from '@mui/icons-material/CalendarTodayOutlined
 import MenuOutlinedIcon from '@mui/icons-material/MenuOutlined';
 import AppRegistrationIcon from '@mui/icons-material/AppRegistration';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
@@ -670,6 +671,12 @@ const sections = [
         title: 'Materiales',
         to: '/dashboard/docente/materiales',
         icon: <MenuBookIcon />,
+        roles: ['docente'],
+      },
+      {
+        title: 'PDC (Planificación)',
+        to: '/dashboard/docente/pdc',
+        icon: <DescriptionOutlinedIcon />,
         roles: ['docente'],
       },
       {
