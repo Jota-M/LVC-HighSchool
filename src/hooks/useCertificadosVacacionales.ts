@@ -16,6 +16,7 @@ export const useCertificadosVacacionales = (filters?: InscripcionVacacionalFilte
   const { enqueueSnackbar } = useSnackbar();
   const [localFilters, setLocalFilters] = useState<InscripcionVacacionalFilters>(filters || {});
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isSendingWhatsApp, setIsSendingWhatsApp] = useState(false);
 
   // Query para obtener inscripciones completadas
   const { data, isLoading, error, refetch } = useQuery<InscripcionesResponse>({
@@ -57,6 +58,24 @@ export const useCertificadosVacacionales = (filters?: InscripcionVacacionalFilte
     }
   }, [enqueueSnackbar]);
 
+  // Enviar certificado por WhatsApp
+  const enviarCertificadoWhatsApp = useCallback(async (inscripcionId: number, telefono?: string) => {
+    try {
+      setIsSendingWhatsApp(true);
+      const res = await certificadoVacacionalService.enviarCertificadoWhatsApp(inscripcionId, telefono);
+      enqueueSnackbar(res.message || 'Certificado enviado por WhatsApp', { variant: 'success' });
+      return true;
+    } catch (error: any) {
+      enqueueSnackbar(
+        error.response?.data?.message || 'Error al enviar certificado por WhatsApp',
+        { variant: 'error' }
+      );
+      return false;
+    } finally {
+      setIsSendingWhatsApp(false);
+    }
+  }, [enqueueSnackbar]);
+
   return {
     inscripciones: data?.inscripciones || [],
     paginacion: data?.paginacion,
@@ -67,7 +86,9 @@ export const useCertificadosVacacionales = (filters?: InscripcionVacacionalFilte
     refetch,
     descargarCertificado,
     previsualizarCertificado,
+    enviarCertificadoWhatsApp,
     isGenerating,
+    isSendingWhatsApp,
   };
 };
 

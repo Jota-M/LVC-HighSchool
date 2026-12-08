@@ -33,6 +33,7 @@ import {
 export const useInscripcionPDF = () => {
   const { enqueueSnackbar } = useSnackbar();
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isSendingWhatsApp, setIsSendingWhatsApp] = useState(false);
 
   const descargarPDF = useCallback(async (inscripcionId: number) => {
     try {
@@ -75,11 +76,30 @@ export const useInscripcionPDF = () => {
     }
   }, [enqueueSnackbar]);
 
+  const enviarReciboWhatsApp = useCallback(async (inscripcionId: number, telefono?: string) => {
+    try {
+      setIsSendingWhatsApp(true);
+      const res = await cursoVacacionalService.pdf.enviarReciboWhatsApp(inscripcionId, telefono);
+      enqueueSnackbar(res.message || 'Comprobante enviado por WhatsApp', { variant: 'success' });
+      return true;
+    } catch (error: any) {
+      enqueueSnackbar(
+        error.response?.data?.message || 'Error al enviar comprobante por WhatsApp',
+        { variant: 'error' }
+      );
+      return false;
+    } finally {
+      setIsSendingWhatsApp(false);
+    }
+  }, [enqueueSnackbar]);
+
   return {
     descargarPDF,
     descargarPDFPublico,
     previsualizarPDF,
+    enviarReciboWhatsApp,
     isDownloading,
+    isSendingWhatsApp,
   };
 };
 

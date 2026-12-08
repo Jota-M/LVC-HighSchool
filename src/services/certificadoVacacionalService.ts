@@ -102,6 +102,20 @@ const certificadoVacacionalService = {
   },
 
   /**
+   * Envía el certificado PDF vía WhatsApp al tutor
+   */
+  async enviarCertificadoWhatsApp(
+    inscripcionId: number,
+    telefono?: string
+  ): Promise<{ success: boolean; message: string }> {
+    const response = await api.post(
+      `/cursos-vacacionales/inscripciones/${inscripcionId}/certificado/enviar-whatsapp`,
+      telefono ? { telefono } : {}
+    );
+    return response.data;
+  },
+
+  /**
    * Verifica la autenticidad de un certificado público por su código
    */
   async verificarCertificado(codigo: string): Promise<{

@@ -57,7 +57,9 @@ export const Certificados: React.FC = () => {
     actualizarFiltros,
     descargarCertificado,
     previsualizarCertificado,
+    enviarCertificadoWhatsApp,
     isGenerating,
+    isSendingWhatsApp,
   } = useCertificadosVacacionales();
 
   const handleTabChange = (_: React.SyntheticEvent, newValue: number) => {
@@ -222,8 +224,10 @@ export const Certificados: React.FC = () => {
                 onView={handleView}
                 onDescargarCertificado={descargarCertificado}
                 onPrevisualizarCertificado={previsualizarCertificado}
+                onEnviarWhatsApp={enviarCertificadoWhatsApp}
                 onFilterChange={handleFilterChange}
                 isGenerating={isGenerating}
+                isSendingWhatsApp={isSendingWhatsApp}
               />
             </Box>
           </Fade>

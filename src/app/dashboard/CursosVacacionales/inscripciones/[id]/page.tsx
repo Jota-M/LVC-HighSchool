@@ -45,9 +45,15 @@ import {
   HourglassEmpty,
   Sync as SyncIcon,
   QrCode2,
+  PictureAsPdf,
+  WhatsApp as WhatsAppIcon,
 } from '@mui/icons-material';
 import { useRouter, useParams } from 'next/navigation';
-import { useInscripcionVacacional, useInscripcionesVacacionales } from '@/hooks/useCursosVacacionales';
+import {
+  useInscripcionVacacional,
+  useInscripcionesVacacionales,
+  useInscripcionPDF,
+} from '@/hooks/useCursosVacacionales';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { EstadoInscripcionVacacional } from '@/types/cursoVacacionalTypes';
@@ -71,6 +77,7 @@ export const InscripcionDetalle: React.FC = () => {
   // Hooks
   const { inscripcion, isLoading } = useInscripcionVacacional(inscripcionId);
   const { consultarSIP, cambiarEstado, isConsultandoSIP, isCambiandoEstado } = useInscripcionesVacacionales();
+  const { previsualizarPDF, enviarReciboWhatsApp, isSendingWhatsApp } = useInscripcionPDF();
 
   const handleBack = () => {
     router.push('/dashboard/CursosVacacionales/inscripciones');
@@ -270,7 +277,51 @@ export const InscripcionDetalle: React.FC = () => {
                     </Stack>
                   </Box>
 
-                  <Stack direction="row" spacing={1}>
+                  <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                    <Tooltip title="Ver comprobante en PDF">
+                      <Button
+                        variant="outlined"
+                        size="small"
+                        onClick={() => previsualizarPDF(inscripcion.id)}
+                        startIcon={<PictureAsPdf />}
+                        sx={{
+                          borderRadius: '12px',
+                          textTransform: 'none',
+                          fontWeight: 600,
+                          borderColor: '#ef4444',
+                          color: '#ef4444',
+                          '&:hover': {
+                            borderColor: '#dc2626',
+                            bgcolor: alpha('#ef4444', 0.08),
+                          },
+                        }}
+                      >
+                        Ver Recibo
+                      </Button>
+                    </Tooltip>
+                    {inscripcion.pago_verificado && inscripcion.telefono_tutor && (
+                      <Tooltip title={`Enviar comprobante PDF a ${inscripcion.telefono_tutor}`}>
+                        <Button
+                          variant="contained"
+                          size="small"
+                          onClick={() => enviarReciboWhatsApp(inscripcion.id)}
+                          disabled={isSendingWhatsApp}
+                          startIcon={<WhatsAppIcon />}
+                          sx={{
+                            borderRadius: '12px',
+                            textTransform: 'none',
+                            fontWeight: 600,
+                            bgcolor: '#25D366',
+                            color: '#fff',
+                            '&:hover': {
+                              bgcolor: '#1da851',
+                            },
+                          }}
+                        >
+                          {isSendingWhatsApp ? 'Enviando...' : 'WhatsApp'}
+                        </Button>
+                      </Tooltip>
+                    )}
                     {!inscripcion.pago_verificado && inscripcion.metodo_pago === 'qr' && inscripcion.codigo_grupo && (
                       <Tooltip title="Consultar estado del QR en Banco BISA (Plan B)">
                         <Button

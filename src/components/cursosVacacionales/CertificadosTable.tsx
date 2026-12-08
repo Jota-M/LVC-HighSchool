@@ -35,6 +35,7 @@ import {
   Download as DownloadIcon,
   Print as PrintIcon,
   CheckCircle,
+  WhatsApp as WhatsAppIcon,
 } from '@mui/icons-material';
 import { InscripcionVacacional } from '@/types/cursoVacacionalTypes';
 import { usePeriodosVacacionales } from '@/hooks/useCursosVacacionales';
@@ -52,8 +53,10 @@ interface CertificadosTableProps {
   onView: (inscripcion: InscripcionVacacional) => void;
   onDescargarCertificado: (inscripcionId: number) => void;
   onPrevisualizarCertificado: (inscripcionId: number) => void;
+  onEnviarWhatsApp?: (inscripcionId: number) => void;
   onFilterChange: (periodo_vacacional_id?: number) => void;
   isGenerating: boolean;
+  isSendingWhatsApp?: boolean;
 }
 
 export const CertificadosTable: React.FC<CertificadosTableProps> = ({
@@ -68,8 +71,10 @@ export const CertificadosTable: React.FC<CertificadosTableProps> = ({
   onView,
   onDescargarCertificado,
   onPrevisualizarCertificado,
+  onEnviarWhatsApp,
   onFilterChange,
   isGenerating,
+  isSendingWhatsApp = false,
 }) => {
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
@@ -122,6 +127,19 @@ export const CertificadosTable: React.FC<CertificadosTableProps> = ({
     }
     handleMenuClose();
   };
+
+  const handleEnviarWhatsAppMenu = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const idToSend = selectedInscripcion;
+    handleMenuClose();
+    if (idToSend && onEnviarWhatsApp) {
+      onEnviarWhatsApp(idToSend);
+    }
+  };
+
+  const selectedInscripcionObj = selectedInscripcion
+    ? inscripciones.find((i) => i.id === selectedInscripcion) || null
+    : null;
 
   const formatFecha = (fecha: string) => {
     try {
@@ -344,6 +362,36 @@ export const CertificadosTable: React.FC<CertificadosTableProps> = ({
                             </IconButton>
                           </Tooltip>
 
+                          {/* Botón Enviar Certificado por WhatsApp */}
+                          {onEnviarWhatsApp && (
+                            <Tooltip
+                              title={
+                                inscripcion.telefono_tutor
+                                  ? `Enviar certificado por WhatsApp (${inscripcion.telefono_tutor})`
+                                  : 'Tutor sin teléfono registrado'
+                              }
+                            >
+                              <span>
+                                <IconButton
+                                  size="small"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onEnviarWhatsApp(inscripcion.id);
+                                  }}
+                                  disabled={!inscripcion.telefono_tutor || isSendingWhatsApp}
+                                  sx={{
+                                    color: '#25D366',
+                                    '&:hover': {
+                                      bgcolor: alpha('#25D366', 0.1),
+                                    },
+                                  }}
+                                >
+                                  <WhatsAppIcon fontSize="small" />
+                                </IconButton>
+                              </span>
+                            </Tooltip>
+                          )}
+
                           {/* Botón Ver detalles */}
                           <Tooltip title="Ver detalles">
                             <IconButton
@@ -421,6 +469,16 @@ export const CertificadosTable: React.FC<CertificadosTableProps> = ({
           <DownloadIcon fontSize="small" />
           Descargar PDF
         </MenuItem>
+        {onEnviarWhatsApp && (
+          <MenuItem
+            onClick={handleEnviarWhatsAppMenu}
+            disabled={isSendingWhatsApp || !selectedInscripcionObj?.telefono_tutor}
+            sx={{ gap: 2, color: '#25D366' }}
+          >
+            <WhatsAppIcon fontSize="small" />
+            {isSendingWhatsApp ? 'Enviando...' : 'Enviar por WhatsApp'}
+          </MenuItem>
+        )}
       </Menu>
     </>
   );

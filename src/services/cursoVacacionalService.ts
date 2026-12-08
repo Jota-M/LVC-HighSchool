@@ -458,6 +458,20 @@ export const inscripcionPDFService = {
   getPDFUrl(inscripcionId: number): string {
     return `/api/cursos-vacacionales/inscripciones/${inscripcionId}/pdf/preview`;
   },
+
+  /**
+   * Envía el recibo PDF oficial vía WhatsApp al tutor
+   */
+  async enviarReciboWhatsApp(
+    inscripcionId: number,
+    telefono?: string
+  ): Promise<{ success: boolean; message: string }> {
+    const response = await api.post(
+      `/cursos-vacacionales/inscripciones/${inscripcionId}/enviar-whatsapp`,
+      telefono ? { telefono } : {}
+    );
+    return response.data;
+  },
 };
 
 

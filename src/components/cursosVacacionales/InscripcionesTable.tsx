@@ -45,6 +45,7 @@ import {
   Sync as SyncIcon,
   QrCode2,
   Payments,
+  WhatsApp as WhatsAppIcon,
 } from '@mui/icons-material';
 import { InscripcionVacacional, EstadoInscripcionVacacional } from '@/types/cursoVacacionalTypes';
 import { 
@@ -103,7 +104,17 @@ export const InscripcionesTable: React.FC<InscripcionesTableProps> = ({
   const { periodos } = usePeriodosVacacionales({ activo: true });
   const { cursos } = useCursosVacacionales({ activo: true });
   const { consultarSIP, isConsultandoSIP } = useInscripcionesVacacionales();
-  const { descargarPDF, previsualizarPDF, isDownloading } = useInscripcionPDF();
+  const {
+    descargarPDF,
+    previsualizarPDF,
+    enviarReciboWhatsApp,
+    isDownloading,
+    isSendingWhatsApp,
+  } = useInscripcionPDF();
+
+  const selectedInscripcionObj = selectedInscripcion
+    ? inscripciones.find((i) => i.id === selectedInscripcion) || null
+    : null;
 
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const value = event.target.value;
@@ -188,6 +199,15 @@ export const InscripcionesTable: React.FC<InscripcionesTableProps> = ({
       previsualizarPDF(selectedInscripcion);
     }
     handleMenuClose();
+  };
+
+  const handleEnviarWhatsApp = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const idToSend = selectedInscripcion;
+    handleMenuClose();
+    if (idToSend) {
+      await enviarReciboWhatsApp(idToSend);
+    }
   };
 
   // ✅ Manejo del modal de edición
@@ -662,6 +682,18 @@ export const InscripcionesTable: React.FC<InscripcionesTableProps> = ({
         >
           <DownloadIcon fontSize="small" />
           Descargar PDF
+        </MenuItem>
+        <MenuItem
+          onClick={handleEnviarWhatsApp}
+          disabled={
+            isSendingWhatsApp ||
+            !selectedInscripcionObj?.pago_verificado ||
+            !selectedInscripcionObj?.telefono_tutor
+          }
+          sx={{ gap: 2, color: '#25D366' }}
+        >
+          <WhatsAppIcon fontSize="small" />
+          {isSendingWhatsApp ? 'Enviando...' : 'Enviar por WhatsApp'}
         </MenuItem>
       </Menu>
 
