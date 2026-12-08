@@ -67,6 +67,7 @@ import {
   useInscripcionPDF,
 } from "@/hooks/useCursosVacacionales";
 import { InscripcionGrupalResponse, QRVacacionalData } from "@/types/cursoVacacionalTypes";
+import { verificarCruceHorarioCursos } from "@/utils/cursoVacacionalHelpers";
 import Navbar from "../../login/Header";
 
 // Animaciones
@@ -195,20 +196,36 @@ function InscripcionContent() {
   }, [paqueteId, cursoId, router, enqueueSnackbar]);
 
   const handleCursoToggle = (cursoIdToggle: number) => {
-    setCursosSeleccionados((prev) => {
-      if (prev.includes(cursoIdToggle)) {
-        return prev.filter((id) => id !== cursoIdToggle);
-      } else {
-        if (paquete && prev.length >= paquete.cantidad_cursos) {
-          enqueueSnackbar(
-            `Solo puedes seleccionar ${paquete.cantidad_cursos} curso(s)`,
-            { variant: "warning" }
-          );
-          return prev;
-        }
-        return [...prev, cursoIdToggle];
+    if (cursosSeleccionados.includes(cursoIdToggle)) {
+      setCursosSeleccionados((prev) => prev.filter((id) => id !== cursoIdToggle));
+      return;
+    }
+
+    if (paquete && cursosSeleccionados.length >= paquete.cantidad_cursos) {
+      enqueueSnackbar(
+        `Solo puedes seleccionar ${paquete.cantidad_cursos} curso(s)`,
+        { variant: "warning" }
+      );
+      return;
+    }
+
+    const cursoNuevo = cursos.find((c) => c.id === cursoIdToggle);
+    if (cursoNuevo) {
+      const conflicto = cursos
+        .filter((c) => cursosSeleccionados.includes(c.id))
+        .map((c) => ({ curso: c, cruce: verificarCruceHorarioCursos(cursoNuevo, c) }))
+        .find((item) => item.cruce !== null);
+
+      if (conflicto && conflicto.cruce) {
+        enqueueSnackbar(
+          `El horario de "${cursoNuevo.nombre}" se cruza con "${conflicto.curso.nombre}" (${conflicto.cruce.diasComunes.join(", ")})`,
+          { variant: "warning" }
+        );
+        return;
       }
-    });
+    }
+
+    setCursosSeleccionados((prev) => [...prev, cursoIdToggle]);
   };
 
   const handleChange = (field: string, value: any) => {
@@ -1517,16 +1534,28 @@ function InscripcionContent() {
                     </List>
                   )}
 
-                  {esPaquete && paquete && (
-                    <Alert severity="success" icon={<LocalOffer />} sx={{ borderRadius: 2 }}>
-                      <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                        ¡Ahorro de Bs. {((250 * (paquete?.cantidad_cursos ?? 0)) - (paquete?.precio ?? 0)).toFixed(2)}!
-                      </Typography>
-                      <Typography variant="caption">
-                        {(((250 * (paquete?.cantidad_cursos ?? 0)) - (paquete?.precio ?? 0)) / (250 * (paquete?.cantidad_cursos ?? 1)) * 100).toFixed(0)}% de descuento
-                      </Typography>
-                    </Alert>
-                  )}
+                  {esPaquete && paquete && (() => {
+                    const precioReferencia =
+                      cursosSeleccionadosData.length === paquete.cantidad_cursos
+                        ? cursosSeleccionadosData.reduce((acc, c) => acc + Number(c.costo || 0), 0)
+                        : cursos.length > 0
+                        ? (cursos.reduce((acc, c) => acc + Number(c.costo || 0), 0) / cursos.length) *
+                          paquete.cantidad_cursos
+                        : 0;
+                    const ahorro = precioReferencia - Number(paquete.precio);
+                    if (precioReferencia <= 0 || ahorro <= 0.01) return null;
+                    const porcentaje = ((ahorro / precioReferencia) * 100).toFixed(0);
+                    return (
+                      <Alert severity="success" icon={<LocalOffer />} sx={{ borderRadius: 2 }}>
+                        <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                          ¡Ahorro de Bs. {ahorro.toFixed(2)}!
+                        </Typography>
+                        <Typography variant="caption">
+                          {porcentaje}% de descuento frente al precio individual
+                        </Typography>
+                      </Alert>
+                    );
+                  })()}
 
                   {esIndividual && cursoData?.requisitos && (
                     <>

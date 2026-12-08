@@ -57,6 +57,7 @@ import {
   useEstadoQRVacacional,
 } from '@/hooks/useCursosVacacionales';
 import { InscripcionGrupalResponse } from '@/types/cursoVacacionalTypes';
+import { verificarCruceHorarioCursos } from '@/utils/cursoVacacionalHelpers';
 
 const fadeIn = keyframes`
   from { opacity: 0; transform: translateY(10px); }
@@ -191,19 +192,37 @@ export default function InscripcionFormModal({
   };
 
   const handleCursoToggle = (cursoId: number) => {
-    setCursosSeleccionados((prev) => {
-      if (prev.includes(cursoId)) {
-        return prev.filter((id) => id !== cursoId);
-      } else {
-        if (paqueteSeleccionado) {
-          const paquete = paquetes.find((p) => p.id === paqueteSeleccionado);
-          if (paquete && prev.length >= paquete.cantidad_cursos) {
-            return prev;
-          }
-        }
-        return [...prev, cursoId];
+    if (cursosSeleccionados.includes(cursoId)) {
+      setCursosSeleccionados((prev) => prev.filter((id) => id !== cursoId));
+      setErrors((prev) => ({ ...prev, cursos: '' }));
+      return;
+    }
+
+    if (paqueteSeleccionado) {
+      const paquete = paquetes.find((p) => p.id === paqueteSeleccionado);
+      if (paquete && cursosSeleccionados.length >= paquete.cantidad_cursos) {
+        return;
       }
-    });
+    }
+
+    const cursoNuevo = cursos.find((c) => c.id === cursoId);
+    if (cursoNuevo) {
+      const conflicto = cursos
+        .filter((c) => cursosSeleccionados.includes(c.id))
+        .map((c) => ({ curso: c, cruce: verificarCruceHorarioCursos(cursoNuevo, c) }))
+        .find((item) => item.cruce !== null);
+
+      if (conflicto && conflicto.cruce) {
+        setErrors((prev) => ({
+          ...prev,
+          cursos: `Cruce de horario entre "${cursoNuevo.nombre}" y "${conflicto.curso.nombre}" (${conflicto.cruce!.diasComunes.join(', ')})`,
+        }));
+        return;
+      }
+    }
+
+    setErrors((prev) => ({ ...prev, cursos: '' }));
+    setCursosSeleccionados((prev) => [...prev, cursoId]);
   };
 
   const handlePaqueteSelect = (paqueteId: number | null) => {

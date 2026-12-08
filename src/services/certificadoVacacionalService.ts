@@ -100,6 +100,31 @@ const certificadoVacacionalService = {
   getCertificadoUrl(inscripcionId: number): string {
     return `/api/cursos-vacacionales/inscripciones/${inscripcionId}/certificado/preview`;
   },
+
+  /**
+   * Verifica la autenticidad de un certificado público por su código
+   */
+  async verificarCertificado(codigo: string): Promise<{
+    valido: boolean;
+    data?: {
+      codigo_inscripcion: string;
+      estudiante: string;
+      curso_nombre: string;
+      curso_codigo: string | null;
+      periodo_nombre: string;
+      periodo_tipo: string;
+      fecha_inicio: string;
+      fecha_fin: string;
+      fecha_emision: string;
+      institucion: string;
+    };
+    message?: string;
+  }> {
+    const response = await api.get(
+      `/cursos-vacacionales/publico/verificar-certificado/${encodeURIComponent(codigo)}`
+    );
+    return response.data;
+  },
 };
 
 export default certificadoVacacionalService;

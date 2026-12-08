@@ -613,10 +613,20 @@ export default function CursosVacacionalesPage() {
           <Grid container spacing={4} justifyContent="center">
             {paquetes.map((paquete, index) => {
               const esMasPopular = paquete.cantidad_cursos === 3;
-              const precioIndividual = (paquete.precio / paquete.cantidad_cursos).toFixed(2);
-              const precioOriginal = 250 * paquete.cantidad_cursos;
-              const ahorro = precioOriginal - paquete.precio;
-              const porcentajeAhorro = ((ahorro / precioOriginal) * 100).toFixed(0);
+              const precioPaquete = Number(paquete.precio);
+              const paqueteUno = paquetes.find((p) => p.cantidad_cursos === 1);
+              const precioBaseUnitario = paqueteUno
+                ? Number(paqueteUno.precio)
+                : cursos.length > 0
+                ? cursos.reduce((acc, c) => acc + Number(c.costo || 0), 0) / cursos.length
+                : 0;
+              const precioIndividual = (precioPaquete / paquete.cantidad_cursos).toFixed(2);
+              const precioOriginal = precioBaseUnitario * paquete.cantidad_cursos;
+              const ahorro = precioOriginal - precioPaquete;
+              const tieneAhorro = precioOriginal > 0 && ahorro > 0.01;
+              const porcentajeAhorro = tieneAhorro
+                ? ((ahorro / precioOriginal) * 100).toFixed(0)
+                : "0";
               
               return (
                 <Grid size={{ xs: 12, md: 4 }} key={paquete.id}>
@@ -707,29 +717,31 @@ export default function CursosVacacionalesPage() {
                       <CardContent sx={{ p: 4 }}>
                         <Stack spacing={3}>
                           <Box sx={{ textAlign: "center" }}>
-                            <Stack direction="row" alignItems="center" justifyContent="center" spacing={1.5} sx={{ mb: 1.5 }}>
-                              <Typography 
-                                variant="h6" 
-                                sx={{ 
-                                  color: "text.secondary",
-                                  textDecoration: "line-through",
-                                  fontWeight: 500,
-                                }}
-                              >
-                                Bs. {precioOriginal}
-                              </Typography>
-                              <Chip 
-                                label={`-${porcentajeAhorro}%`}
-                                size="small"
-                                sx={{
-                                  background: alpha("#10b981", 0.2),
-                                  color: "#10b981",
-                                  fontWeight: 800,
-                                  fontSize: "0.9rem",
-                                  height: 28,
-                                }}
-                              />
-                            </Stack>
+                            {tieneAhorro && (
+                              <Stack direction="row" alignItems="center" justifyContent="center" spacing={1.5} sx={{ mb: 1.5 }}>
+                                <Typography 
+                                  variant="h6" 
+                                  sx={{ 
+                                    color: "text.secondary",
+                                    textDecoration: "line-through",
+                                    fontWeight: 500,
+                                  }}
+                                >
+                                  Bs. {precioOriginal.toFixed(2)}
+                                </Typography>
+                                <Chip 
+                                  label={`-${porcentajeAhorro}%`}
+                                  size="small"
+                                  sx={{
+                                    background: alpha("#10b981", 0.2),
+                                    color: "#10b981",
+                                    fontWeight: 800,
+                                    fontSize: "0.9rem",
+                                    height: 28,
+                                  }}
+                                />
+                              </Stack>
+                            )}
                             <Typography 
                               variant="h2" 
                               sx={{ 
@@ -741,35 +753,37 @@ export default function CursosVacacionalesPage() {
                                 mb: 1,
                               }}
                             >
-                              Bs. {paquete.precio}
+                              Bs. {precioPaquete}
                             </Typography>
                             <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600 }}>
                               Bs. {precioIndividual} por curso
                             </Typography>
                           </Box>
 
-                          <Paper
-                            elevation={0}
-                            sx={{
-                              background: isDark
-                                ? alpha("#10b981", 0.15)
-                                : alpha("#10b981", 0.1),
-                              borderRadius: 2,
-                              p: 2,
-                              textAlign: "center",
-                              border: `2px solid ${alpha("#10b981", 0.3)}`,
-                            }}
-                          >
-                            <Typography 
-                              variant="h6" 
-                              sx={{ 
-                                color: "#10b981",
-                                fontWeight: 800,
+                          {tieneAhorro && (
+                            <Paper
+                              elevation={0}
+                              sx={{
+                                background: isDark
+                                  ? alpha("#10b981", 0.15)
+                                  : alpha("#10b981", 0.1),
+                                borderRadius: 2,
+                                p: 2,
+                                textAlign: "center",
+                                border: `2px solid ${alpha("#10b981", 0.3)}`,
                               }}
                             >
-                              ¡Ahorras Bs. {ahorro.toFixed(2)}!
-                            </Typography>
-                          </Paper>
+                              <Typography 
+                                variant="h6" 
+                                sx={{ 
+                                  color: "#10b981",
+                                  fontWeight: 800,
+                                }}
+                              >
+                                ¡Ahorras Bs. {ahorro.toFixed(2)}!
+                              </Typography>
+                            </Paper>
+                          )}
 
                           <Divider />
 
