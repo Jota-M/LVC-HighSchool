@@ -42,6 +42,9 @@ import {
   Download as DownloadIcon,
   Print as PrintIcon,
   Edit as EditIcon,
+  Sync as SyncIcon,
+  QrCode2,
+  Payments,
 } from '@mui/icons-material';
 import { InscripcionVacacional, EstadoInscripcionVacacional } from '@/types/cursoVacacionalTypes';
 import { 
@@ -99,7 +102,7 @@ export const InscripcionesTable: React.FC<InscripcionesTableProps> = ({
   // Hooks
   const { periodos } = usePeriodosVacacionales({ activo: true });
   const { cursos } = useCursosVacacionales({ activo: true });
-  const { verificarPago, cambiarEstado, isVerificandoPago } = useInscripcionesVacacionales();
+  const { consultarSIP, isConsultandoSIP } = useInscripcionesVacacionales();
   const { descargarPDF, previsualizarPDF, isDownloading } = useInscripcionPDF();
 
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -152,9 +155,11 @@ export const InscripcionesTable: React.FC<InscripcionesTableProps> = ({
     );
   };
 
-  const handleVerificarPago = (inscripcionId: number, e: React.MouseEvent) => {
+  const handleConsultarSIP = (codigoGrupo: string | null, e: React.MouseEvent) => {
     e.stopPropagation();
-    verificarPago(inscripcionId);
+    if (codigoGrupo) {
+      consultarSIP(codigoGrupo);
+    }
   };
 
   // Manejo del menú PDF
@@ -236,6 +241,11 @@ export const InscripcionesTable: React.FC<InscripcionesTableProps> = ({
         color: '#ef4444',
         label: 'Rechazado',
         icon: <Cancel sx={{ fontSize: 16 }} />,
+      },
+      expirado: {
+        color: '#9ca3af',
+        label: 'Expirado',
+        icon: <HourglassEmpty sx={{ fontSize: 16 }} />,
       },
     };
     return configs[estado] || configs.pendiente;
@@ -331,6 +341,7 @@ export const InscripcionesTable: React.FC<InscripcionesTableProps> = ({
                 <MenuItem value="completado">Completado</MenuItem>
                 <MenuItem value="retirado">Retirado</MenuItem>
                 <MenuItem value="rechazado">Rechazado</MenuItem>
+                <MenuItem value="expirado">Expirado</MenuItem>
               </Select>
             </FormControl>
 
@@ -451,47 +462,55 @@ export const InscripcionesTable: React.FC<InscripcionesTableProps> = ({
                       <TableCell>
                         <Box>
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                            Bs. {inscripcion.monto_pagado.toLocaleString('es-BO', {
+                            Bs. {Number(inscripcion.monto_pagado || 0).toLocaleString('es-BO', {
                               minimumFractionDigits: 2,
                               maximumFractionDigits: 2,
                             })}
                           </Typography>
-                          {inscripcion.pago_verificado ? (
+                          <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="wrap" sx={{ mt: 0.5 }}>
                             <Chip
-                              icon={<VerifiedUser sx={{ fontSize: 14 }} />}
-                              label="Verificado"
+                              icon={inscripcion.metodo_pago === 'efectivo' ? <Payments sx={{ fontSize: 12 }} /> : <QrCode2 sx={{ fontSize: 12 }} />}
+                              label={inscripcion.metodo_pago === 'efectivo' ? 'Efectivo' : 'QR SIP'}
                               size="small"
-                              sx={{
-                                mt: 0.5,
-                                height: 20,
-                                fontSize: '0.7rem',
-                                bgcolor: alpha('#10b981', 0.1),
-                                color: '#10b981',
-                                '& .MuiChip-icon': {
-                                  fontSize: 14,
-                                  color: '#10b981',
-                                },
-                              }}
-                            />
-                          ) : (
-                            <Button
-                              color='secondary'
                               variant="outlined"
-                              size="small"
-                              onClick={(e) => handleVerificarPago(inscripcion.id, e)}
-                              disabled={isVerificandoPago}
-                              sx={{
-                                mt: 0.5,
-                                fontSize: '0.7rem',
-                                textTransform: 'none',
-                                minWidth: 'auto',
-                                px: 1,
-                                py: 0.25,
-                              }}
-                            >
-                              Verificar
-                            </Button>
-                          )}
+                              sx={{ height: 20, fontSize: '0.68rem' }}
+                            />
+                            {inscripcion.pago_verificado ? (
+                              <Chip
+                                icon={<VerifiedUser sx={{ fontSize: 14 }} />}
+                                label="Verificado"
+                                size="small"
+                                sx={{
+                                  height: 20,
+                                  fontSize: '0.7rem',
+                                  bgcolor: alpha('#10b981', 0.1),
+                                  color: '#10b981',
+                                  '& .MuiChip-icon': {
+                                    fontSize: 14,
+                                    color: '#10b981',
+                                  },
+                                }}
+                              />
+                            ) : inscripcion.metodo_pago === 'qr' && inscripcion.estado === 'pendiente' && inscripcion.codigo_grupo ? (
+                              <Button
+                                color="secondary"
+                                variant="outlined"
+                                size="small"
+                                startIcon={<SyncIcon sx={{ fontSize: 12 }} />}
+                                onClick={(e) => handleConsultarSIP(inscripcion.codigo_grupo, e)}
+                                disabled={isConsultandoSIP}
+                                sx={{
+                                  fontSize: '0.68rem',
+                                  textTransform: 'none',
+                                  minWidth: 'auto',
+                                  px: 1,
+                                  py: 0.15,
+                                }}
+                              >
+                                Consultar SIP
+                              </Button>
+                            ) : null}
+                          </Stack>
                         </Box>
                       </TableCell>
                       <TableCell>

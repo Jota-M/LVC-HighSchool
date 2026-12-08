@@ -27,15 +27,14 @@ import {
   ListItemIcon,
   ListItemText,
   LinearProgress,
+  CircularProgress,
 } from "@mui/material";
 import {
   ArrowBack,
   CheckCircle,
   School,
   Person,
-  ContactPhone,
   Payment,
-  CloudUpload,
   QrCode2,
   KeyboardArrowRight,
   Star,
@@ -51,7 +50,9 @@ import {
   Email,
   FamilyRestroom,
   Info,
-  PersonAdd,
+  Download,
+  Refresh,
+  Verified,
 } from "@mui/icons-material";
 import { keyframes } from "@mui/system";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -62,7 +63,10 @@ import {
   usePeriodoActivo,
   useCursoPublico,
   useInscripcionesVacacionales,
+  useEstadoQRVacacional,
+  useInscripcionPDF,
 } from "@/hooks/useCursosVacacionales";
+import { InscripcionGrupalResponse, QRVacacionalData } from "@/types/cursoVacacionalTypes";
 import Navbar from "../../login/Header";
 
 // Animaciones
@@ -113,14 +117,42 @@ function InscripcionContent() {
       : {},
     { enabled: !!periodo?.id && esPaquete }
   );
-  const { inscribirPublico, isInscribiendo } = useInscripcionesVacacionales();
+  const { inscribirPublicoAsync, regenerarQR, isInscribiendo, isRegenerandoQR } =
+    useInscripcionesVacacionales();
+  const { descargarPDFPublico, isDownloading } = useInscripcionPDF();
 
   // Estados
   const [activeStep, setActiveStep] = useState(0);
-  const [showSuccess, setShowSuccess] = useState(false);
+  const [inscripcionCreada, setInscripcionCreada] = useState<InscripcionGrupalResponse | null>(null);
+  const [qrActual, setQrActual] = useState<QRVacacionalData | null>(null);
+  const [tiempoRestante, setTiempoRestante] = useState<number>(30 * 60);
   const [cursosSeleccionados, setCursosSeleccionados] = useState<number[]>([]);
-  const [comprobante, setComprobante] = useState<File | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const { estadoQR, refetch: refetchEstadoQR } = useEstadoQRVacacional(
+    inscripcionCreada?.codigo_grupo || null,
+    !!inscripcionCreada
+  );
+
+  const pagadoConfirmado = estadoQR?.estado === "PAGADO";
+  const qrExpirado =
+    estadoQR?.estado === "EXPIRADO" ||
+    estadoQR?.estado === "CANCELADO" ||
+    (!!qrActual && tiempoRestante <= 0 && !pagadoConfirmado);
+
+  useEffect(() => {
+    if (!qrActual?.qr_expiracion || pagadoConfirmado) return;
+    const calcular = () => {
+      const diff = Math.max(
+        0,
+        Math.floor((new Date(qrActual.qr_expiracion).getTime() - Date.now()) / 1000)
+      );
+      setTiempoRestante(diff);
+    };
+    calcular();
+    const timer = setInterval(calcular, 1000);
+    return () => clearInterval(timer);
+  }, [qrActual?.qr_expiracion, pagadoConfirmado]);
 
   const [formData, setFormData] = useState({
     nombres: "",
@@ -136,8 +168,6 @@ function InscripcionContent() {
     email_tutor: "",
     parentesco_tutor: "padre",
     monto_pagado: 0,
-    numero_comprobante: "",
-    fecha_pago: new Date().toISOString().split("T")[0],
   });
 
   // Si es individual, pre-seleccionar el curso
@@ -188,18 +218,6 @@ function InscripcionContent() {
     }
   };
 
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        setErrors((prev) => ({ ...prev, comprobante: "El archivo es muy grande (máximo 5MB)" }));
-        return;
-      }
-      setComprobante(file);
-      setErrors((prev) => ({ ...prev, comprobante: "" }));
-    }
-  };
-
   const validateStep = (step: number): boolean => {
     const newErrors: Record<string, string> = {};
 
@@ -215,24 +233,16 @@ function InscripcionContent() {
       }
     }
 
-    // Step 1: Datos del estudiante Y tutor (UNIFICADO)
+    // Step 1 (paquete) o Step 0 (individual): Datos del estudiante Y tutor
     if ((esPaquete && step === 1) || (esIndividual && step === 0)) {
-      // Validar estudiante
-      if (!formData.nombres) newErrors.nombres = "Campo requerido";
-      if (!formData.apellido_paterno) newErrors.apellido_paterno = "Campo requerido";
+      if (!formData.nombres.trim()) newErrors.nombres = "Campo requerido";
+      if (!formData.apellido_paterno.trim()) newErrors.apellido_paterno = "Campo requerido";
       if (!formData.fecha_nacimiento) newErrors.fecha_nacimiento = "Campo requerido";
-      
-      // Validar tutor
-      if (!formData.nombre_tutor) newErrors.nombre_tutor = "Campo requerido";
-      if (!formData.telefono_tutor) newErrors.telefono_tutor = "Campo requerido";
+
+      if (!formData.nombre_tutor.trim()) newErrors.nombre_tutor = "Campo requerido";
+      if (!formData.telefono_tutor.trim()) newErrors.telefono_tutor = "Campo requerido";
       else if (formData.telefono_tutor.length < 7)
         newErrors.telefono_tutor = "Mínimo 7 dígitos";
-    }
-
-    // Step 2: Pago
-    if ((esPaquete && step === 2) || (esIndividual && step === 1)) {
-      if (!formData.monto_pagado || formData.monto_pagado <= 0)
-        newErrors.monto_pagado = "Monto inválido";
     }
 
     setErrors(newErrors);
@@ -253,7 +263,7 @@ function InscripcionContent() {
     if (!validateStep(activeStep)) return;
 
     try {
-      await inscribirPublico({
+      const resp = await inscribirPublicoAsync({
         cursos: cursosSeleccionados,
         paquete_id: paquete?.id || undefined,
         nombres: formData.nombres,
@@ -268,17 +278,41 @@ function InscripcionContent() {
         telefono_tutor: formData.telefono_tutor,
         email_tutor: formData.email_tutor || undefined,
         parentesco_tutor: formData.parentesco_tutor || undefined,
-        monto_pagado: formData.monto_pagado,
-        numero_comprobante: formData.numero_comprobante || undefined,
-        fecha_pago: formData.fecha_pago || undefined,
-        observaciones: undefined,
-        comprobante: comprobante || undefined,
+        metodo_pago: "qr",
       });
 
-      setShowSuccess(true);
+      setInscripcionCreada(resp);
+      setQrActual(resp.qr || null);
     } catch (error: any) {
       console.error("Error al inscribirse:", error);
     }
+  };
+
+  const handleDescargarQR = () => {
+    if (!qrActual?.imagenQr || !inscripcionCreada) return;
+    const link = document.createElement("a");
+    link.href = `data:image/png;base64,${qrActual.imagenQr}`;
+    link.download = `qr-vacacional-${inscripcionCreada.codigo_grupo}.png`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleRegenerarQR = async () => {
+    if (!inscripcionCreada) return;
+    try {
+      const res = await regenerarQR(inscripcionCreada.codigo_grupo);
+      setQrActual(res.qr);
+      await refetchEstadoQR();
+    } catch (error: any) {
+      console.error("Error al regenerar QR:", error);
+    }
+  };
+
+  const formatTiempo = (segundos: number) => {
+    const mins = Math.floor(segundos / 60);
+    const secs = segundos % 60;
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   };
 
   if (loadingPaquete || loadingCursos || loadingCurso) {
@@ -305,64 +339,234 @@ function InscripcionContent() {
     );
   }
 
-  if (showSuccess) {
+  if (inscripcionCreada && pagadoConfirmado) {
+    const idPrincipal =
+      estadoQR?.inscripcion_id_principal || inscripcionCreada.inscripciones[0]?.id;
+
     return (
-      <Container maxWidth="md" sx={{ py: 12 }}>
-        <Paper
-          elevation={0}
-          sx={{
-            p: 8,
-            textAlign: "center",
-            borderRadius: 4,
-            background: isDark
-              ? `linear-gradient(135deg, ${alpha("#10b981", 0.1)}, ${alpha("#059669", 0.1)})`
-              : `linear-gradient(135deg, ${alpha("#d1fae5", 1)}, ${alpha("#a7f3d0", 1)})`,
-            border: `2px solid ${isDark ? "#10b981" : "#059669"}`,
-            animation: `${fadeIn} 0.6s ease-out`,
-          }}
-        >
-          <CheckCircle
+      <>
+        <Navbar />
+        <Container maxWidth="md" sx={{ py: 14 }}>
+          <Paper
+            elevation={0}
             sx={{
-              fontSize: 120,
-              color: "#10b981",
-              mb: 3,
-              animation: `${pulseQr} 2s infinite`,
+              p: { xs: 4, md: 7 },
+              textAlign: "center",
+              borderRadius: 4,
+              background: isDark
+                ? `linear-gradient(135deg, ${alpha("#10b981", 0.12)}, ${alpha("#059669", 0.12)})`
+                : `linear-gradient(135deg, ${alpha("#d1fae5", 1)}, ${alpha("#a7f3d0", 1)})`,
+              border: `2px solid ${isDark ? "#10b981" : "#059669"}`,
+              animation: `${fadeIn} 0.6s ease-out`,
             }}
-          />
-          <Typography variant="h3" sx={{ fontWeight: 800, mb: 2, color: "#10b981" }}>
-            ¡Inscripción Exitosa!
-          </Typography>
-          <Typography variant="h6" color="text.secondary" sx={{ mb: 4, maxWidth: 600, mx: "auto" }}>
-            Tu solicitud ha sido recibida. Nos pondremos en contacto contigo una vez que el pago sea verificado.
-          </Typography>
-          <Stack direction="row" spacing={2} justifyContent="center">
-            <Button
-              variant="contained"
-              size="large"
-              onClick={() => router.push("/cursos-vacacionales")}
+          >
+            <Verified
               sx={{
-                background: "linear-gradient(135deg, #10b981, #059669)",
-                px: 4,
-                py: 1.5,
-                borderRadius: 3,
-                fontWeight: 700,
-                textTransform: "none",
+                fontSize: 110,
+                color: "#10b981",
+                mb: 2,
+                animation: `${pulseQr} 2s infinite`,
               }}
-            >
-              Ver Más Cursos
-            </Button>
-            <Button
-              color="secondary"
-              variant="outlined"
-              size="large"
-              onClick={() => router.push("/")}
-              sx={{ px: 4, py: 1.5, borderRadius: 3, fontWeight: 700, textTransform: "none" }}
-            >
-              Ir al Inicio
-            </Button>
-          </Stack>
-        </Paper>
-      </Container>
+            />
+            <Typography variant="h3" sx={{ fontWeight: 800, mb: 1.5, color: "#10b981" }}>
+              ¡Pago e Inscripción Confirmados!
+            </Typography>
+            <Typography variant="h6" color="text.secondary" sx={{ mb: 2, maxWidth: 600, mx: "auto" }}>
+              Tu pago vía QR SIP Banco BISA fue verificado automáticamente.
+            </Typography>
+            <Stack direction="row" spacing={1} justifyContent="center" sx={{ mb: 4 }} flexWrap="wrap" useFlexGap>
+              <Chip label={`Código: ${inscripcionCreada.codigo_grupo}`} color="success" sx={{ fontWeight: 700 }} />
+              <Chip
+                label={`Total Pagado: Bs. ${Number(inscripcionCreada.monto_pagado).toFixed(2)}`}
+                variant="outlined"
+                color="success"
+                sx={{ fontWeight: 700 }}
+              />
+              {estadoQR?.numero_referencia && (
+                <Chip
+                  label={`Ref. Banco: ${estadoQR.numero_referencia}`}
+                  variant="outlined"
+                  sx={{ fontWeight: 600 }}
+                />
+              )}
+            </Stack>
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={2} justifyContent="center">
+              {idPrincipal && (
+                <Button
+                  variant="contained"
+                  size="large"
+                  startIcon={<Download />}
+                  disabled={isDownloading}
+                  onClick={() => descargarPDFPublico(idPrincipal)}
+                  sx={{
+                    background: "linear-gradient(135deg, #10b981, #059669)",
+                    px: 4,
+                    py: 1.5,
+                    borderRadius: 3,
+                    fontWeight: 700,
+                    textTransform: "none",
+                  }}
+                >
+                  {isDownloading ? "Descargando..." : "Descargar Comprobante PDF"}
+                </Button>
+              )}
+              <Button
+                variant="outlined"
+                size="large"
+                onClick={() => router.push("/cursos-vacacionales")}
+                sx={{ px: 4, py: 1.5, borderRadius: 3, fontWeight: 700, textTransform: "none" }}
+              >
+                Ver Más Cursos
+              </Button>
+            </Stack>
+          </Paper>
+        </Container>
+      </>
+    );
+  }
+
+  if (inscripcionCreada && qrActual) {
+    return (
+      <>
+        <Navbar />
+        <Container maxWidth="md" sx={{ py: 14 }}>
+          <Paper
+            elevation={0}
+            sx={{
+              p: { xs: 3, md: 5 },
+              borderRadius: 4,
+              border: `1px solid ${isDark ? alpha("#fff", 0.12) : alpha("#000", 0.08)}`,
+              background: isDark ? "#1a1f3a" : "#fff",
+              animation: `${fadeIn} 0.5s ease-out`,
+            }}
+          >
+            <Stack spacing={3} alignItems="center" textAlign="center">
+              <Chip
+                icon={<QrCode2 />}
+                label="Pago con QR Simple — Banco BISA (SIP)"
+                sx={{
+                  background: "linear-gradient(135deg, #f59e0b, #d97706)",
+                  color: "#fff",
+                  fontWeight: 700,
+                  px: 1,
+                }}
+              />
+
+              <Box>
+                <Typography variant="h4" sx={{ fontWeight: 800, mb: 0.5 }}>
+                  Escanea el QR para completar tu inscripción
+                </Typography>
+                <Typography variant="body1" color="text.secondary">
+                  Código de grupo: <strong>{inscripcionCreada.codigo_grupo}</strong> •{" "}
+                  {inscripcionCreada.total_cursos} curso(s)
+                </Typography>
+              </Box>
+
+              <Typography variant="h3" sx={{ fontWeight: 900, color: "#f59e0b" }}>
+                Bs. {Number(inscripcionCreada.monto_pagado).toFixed(2)}
+              </Typography>
+
+              {!qrExpirado ? (
+                <>
+                  <Chip
+                    icon={<AccessTime />}
+                    label={`Tiempo restante para pagar: ${formatTiempo(tiempoRestante)}`}
+                    color={tiempoRestante < 300 ? "error" : "warning"}
+                    variant="outlined"
+                    sx={{ fontWeight: 700, fontSize: "0.95rem", px: 1 }}
+                  />
+
+                  <Box
+                    sx={{
+                      p: 2.5,
+                      bgcolor: "#fff",
+                      borderRadius: 3,
+                      border: "4px solid #f59e0b",
+                      boxShadow: "0 12px 32px rgba(245, 158, 11, 0.25)",
+                      maxWidth: 300,
+                      width: "100%",
+                    }}
+                  >
+                    <img
+                      src={`data:image/png;base64,${qrActual.imagenQr}`}
+                      alt="QR SIP Banco BISA"
+                      style={{ width: "100%", height: "auto", display: "block" }}
+                    />
+                  </Box>
+
+                  <Stack direction="row" spacing={1.5} alignItems="center">
+                    <CircularProgress size={18} color="warning" />
+                    <Typography variant="body2" color="text.secondary">
+                      Esperando confirmación automática del banco...
+                    </Typography>
+                  </Stack>
+
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                    <Button
+                      variant="contained"
+                      startIcon={<Download />}
+                      onClick={handleDescargarQR}
+                      sx={{
+                        borderRadius: 2.5,
+                        textTransform: "none",
+                        fontWeight: 700,
+                        background: "linear-gradient(135deg, #f59e0b, #d97706)",
+                      }}
+                    >
+                      Descargar Imagen QR
+                    </Button>
+                    <Button
+                      variant="outlined"
+                      startIcon={<Refresh />}
+                      onClick={() => refetchEstadoQR()}
+                      sx={{ borderRadius: 2.5, textTransform: "none", fontWeight: 600 }}
+                    >
+                      Ya pagué, verificar ahora
+                    </Button>
+                  </Stack>
+                </>
+              ) : (
+                <Alert severity="error" sx={{ width: "100%", borderRadius: 3, textAlign: "left" }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                    El tiempo del código QR ha expirado
+                  </Typography>
+                  <Typography variant="body2" sx={{ mb: 2 }}>
+                    {estadoQR?.estado === "EXPIRADO"
+                      ? "La reserva de cupo venció por límite de tiempo (30 minutos). Vuelve a iniciar tu inscripción."
+                      : "El código QR venció. Puedes intentar generar uno nuevo o volver a inscribirte."}
+                  </Typography>
+                  <Stack direction="row" spacing={2}>
+                    {estadoQR?.estado !== "EXPIRADO" && (
+                      <Button
+                        variant="contained"
+                        color="warning"
+                        startIcon={<Refresh />}
+                        disabled={isRegenerandoQR}
+                        onClick={handleRegenerarQR}
+                        sx={{ textTransform: "none", fontWeight: 700 }}
+                      >
+                        {isRegenerandoQR ? "Generando..." : "Generar nuevo QR"}
+                      </Button>
+                    )}
+                    <Button
+                      variant="outlined"
+                      onClick={() => router.push("/cursos-vacacionales")}
+                      sx={{ textTransform: "none", fontWeight: 600 }}
+                    >
+                      Volver a Cursos
+                    </Button>
+                  </Stack>
+                </Alert>
+              )}
+
+              <Alert severity="info" sx={{ width: "100%", borderRadius: 2.5, textAlign: "left" }}>
+                Abre la app de tu banco en Bolivia, selecciona <strong>Pago con QR</strong> y escanea la imagen.
+                En cuanto se realice el pago, esta pantalla se actualizará automáticamente y podrás descargar tu comprobante.
+              </Alert>
+            </Stack>
+          </Paper>
+        </Container>
+      </>
     );
   }
 
@@ -374,10 +578,10 @@ function InscripcionContent() {
 
   const cursoData = esIndividual ? cursoIndividual : null;
 
-  // STEPS AJUSTADOS: Unificando estudiante y tutor
+  // STEPS: Ya no hay paso manual de subir comprobante
   const steps = esPaquete
-    ? ["Seleccionar Cursos", "Información Personal", "Pago", "Confirmación"]
-    : ["Información Personal", "Pago", "Confirmación"];
+    ? ["Seleccionar Cursos", "Información Personal", "Confirmar y Pagar"]
+    : ["Información Personal", "Confirmar y Pagar"];
 
   const textFieldStyle = {
     "& .MuiOutlinedInput-root": {
@@ -955,124 +1159,8 @@ function InscripcionContent() {
                   </Box>
                 )}
 
-                {/* Step 2 (paquetes) o Step 1 (individual): Información de Pago */}
+                {/* Step 2 (paquetes) o Step 1 (individual): Confirmación y Generación de QR */}
                 {((esPaquete && activeStep === 2) || (esIndividual && activeStep === 1)) && (
-                  <Box>
-                    <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 3 }}>
-                      <Avatar sx={{ background: "linear-gradient(135deg, #f59e0b, #d97706)", width: 48, height: 48 }}>
-                        <Payment />
-                      </Avatar>
-                      <Box>
-                        <Typography variant="h6" sx={{ fontWeight: 700 }}>
-                          Información de Pago
-                        </Typography>
-                        <Typography variant="body2" color="text.secondary">
-                          Realiza el pago y adjunta tu comprobante
-                        </Typography>
-                      </Box>
-                    </Stack>
-
-                    <Alert 
-                      severity="info" 
-                      icon={<QrCode2 />} 
-                      sx={{ 
-                        mb: 3, 
-                        borderRadius: 3,
-                        background: isDark ? alpha("#3b82f6", 0.1) : alpha("#eff6ff", 1),
-                      }}
-                    >
-                      Escanea el código QR en la barra lateral para realizar el pago o usa los datos bancarios proporcionados
-                    </Alert>
-
-                    <Grid container spacing={3}>
-                      <Grid size={{xs:12, md:6}} >
-                        <TextField
-                          label="Monto Pagado *"
-                          type="number"
-                          fullWidth
-                          value={formData.monto_pagado}
-                          onChange={(e) => handleChange("monto_pagado", parseFloat(e.target.value))}
-                          error={!!errors.monto_pagado}
-                          helperText={
-                            errors.monto_pagado ||
-                            `Monto ${esPaquete ? "del paquete" : "del curso"}: Bs. ${
-                              esPaquete ? paquete?.precio : cursoIndividual?.costo
-                            }`
-                          }
-                          sx={textFieldStyle}
-                        />
-                      </Grid>
-
-                      <Grid size={{xs:12, md:6}} >
-                        <TextField
-                          label="Número de Comprobante"
-                          fullWidth
-                          value={formData.numero_comprobante}
-                          onChange={(e) => handleChange("numero_comprobante", e.target.value)}
-                          placeholder="Ej: 123456789"
-                          sx={textFieldStyle}
-                        />
-                      </Grid>
-
-                      <Grid size={{xs:12, md:6}} >
-                        <TextField
-                          label="Fecha de Pago"
-                          type="date"
-                          fullWidth
-                          value={formData.fecha_pago}
-                          onChange={(e) => handleChange("fecha_pago", e.target.value)}
-                          InputLabelProps={{ shrink: true }}
-                          sx={textFieldStyle}
-                        />
-                      </Grid>
-
-                      <Grid size={{xs:12, md:6}} >
-                        <Button
-                          variant="outlined"
-                          component="label"
-                          fullWidth
-                          startIcon={<CloudUpload />}
-                          sx={{
-                            height: 56,
-                            borderRadius: 2,
-                            borderColor: isDark ? alpha("#667eea", 0.5) : alpha("#667eea", 0.5),
-                            color: isDark ? "#667eea" : "#667eea",
-                            fontWeight: 600,
-                            textTransform: "none",
-                            "&:hover": {
-                              borderColor: "#667eea",
-                              background: isDark ? alpha("#667eea", 0.1) : alpha("#667eea", 0.05),
-                            },
-                          }}
-                        >
-                          {comprobante ? "Cambiar Comprobante" : "Subir Comprobante"}
-                          <input
-                            type="file"
-                            hidden
-                            accept="image/*,application/pdf"
-                            onChange={handleFileChange}
-                          />
-                        </Button>
-                        {comprobante && (
-                          <Stack direction="row" alignItems="center" spacing={1} sx={{ mt: 1 }}>
-                            <CheckCircle sx={{ color: "#10b981", fontSize: 18 }} />
-                            <Typography variant="caption" color="text.secondary">
-                              {comprobante.name} ({(comprobante.size / 1024).toFixed(2)} KB)
-                            </Typography>
-                          </Stack>
-                        )}
-                        {errors.comprobante && (
-                          <Typography variant="caption" color="error" sx={{ mt: 1, display: "block" }}>
-                            {errors.comprobante}
-                          </Typography>
-                        )}
-                      </Grid>
-                    </Grid>
-                  </Box>
-                )}
-
-                {/* Step 3 (paquetes) o Step 2 (individual): Confirmación */}
-                {((esPaquete && activeStep === 3) || (esIndividual && activeStep === 2)) && (
                   <Box>
                     <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 3 }}>
                       <Avatar sx={{ background: "linear-gradient(135deg, #10b981, #059669)", width: 48, height: 48 }}>
@@ -1080,10 +1168,10 @@ function InscripcionContent() {
                       </Avatar>
                       <Box>
                         <Typography variant="h6" sx={{ fontWeight: 700 }}>
-                          Confirma tu Inscripción
+                          Confirma tu Inscripción y Genera tu QR
                         </Typography>
                         <Typography variant="body2" color="text.secondary">
-                          Revisa que todos los datos sean correctos antes de finalizar
+                          Revisa tus datos; al confirmar generaremos un QR único de Banco BISA (válido por 30 minutos)
                         </Typography>
                       </Box>
                     </Stack>
@@ -1157,10 +1245,10 @@ function InscripcionContent() {
                               Fecha de Nacimiento
                             </Typography>
                             <Typography variant="body1" sx={{ fontWeight: 600 }}>
-                              {new Date(formData.fecha_nacimiento).toLocaleDateString('es-ES', { 
-                                day: '2-digit', 
-                                month: 'long', 
-                                year: 'numeric' 
+                              {new Date(formData.fecha_nacimiento).toLocaleDateString('es-ES', {
+                                day: '2-digit',
+                                month: 'long',
+                                year: 'numeric'
                               })}
                             </Typography>
                           </Grid>
@@ -1226,20 +1314,10 @@ function InscripcionContent() {
                                 formData.parentesco_tutor.slice(1)}
                             </Typography>
                           </Grid>
-                          {formData.email_tutor && (
-                            <Grid size={{xs:12, md:6}} >
-                              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                                Email
-                              </Typography>
-                              <Typography variant="body1" sx={{ fontWeight: 600 }}>
-                                {formData.email_tutor}
-                              </Typography>
-                            </Grid>
-                          )}
                         </Grid>
                       </Paper>
 
-                      {/* Información de Pago */}
+                      {/* Total a Pagar con QR SIP */}
                       <Paper
                         sx={{
                           p: 3,
@@ -1248,61 +1326,26 @@ function InscripcionContent() {
                           border: `2px solid ${isDark ? alpha("#f59e0b", 0.3) : "#fcd34d"}`,
                         }}
                       >
-                        <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
-                          <Payment sx={{ color: "#f59e0b", fontSize: 28 }} />
-                          <Typography variant="subtitle1" sx={{ fontWeight: 700, color: "#f59e0b" }}>
-                            Información de Pago
+                        <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={2}>
+                          <Stack direction="row" alignItems="center" spacing={2}>
+                            <QrCode2 sx={{ color: "#f59e0b", fontSize: 32 }} />
+                            <Box>
+                              <Typography variant="subtitle1" sx={{ fontWeight: 700, color: "#f59e0b" }}>
+                                Pago Automático con QR SIP (Banco BISA)
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary">
+                                Confirmación inmediata al escanear desde cualquier banco en Bolivia
+                              </Typography>
+                            </Box>
+                          </Stack>
+                          <Typography variant="h4" sx={{ fontWeight: 800, color: "#f59e0b" }}>
+                            Bs. {Number(formData.monto_pagado || 0).toFixed(2)}
                           </Typography>
                         </Stack>
-                        <Grid container spacing={2}>
-                          <Grid size={{xs:12, md:6}} >
-                            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                              Monto Pagado
-                            </Typography>
-                            <Typography variant="h5" sx={{ fontWeight: 800, color: "#f59e0b" }}>
-                              Bs. {formData.monto_pagado}
-                            </Typography>
-                          </Grid>
-                          {formData.numero_comprobante && (
-                            <Grid size={{xs:12, md:6}} >
-                              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                                N° Comprobante
-                              </Typography>
-                              <Typography variant="body1" sx={{ fontWeight: 600 }}>
-                                {formData.numero_comprobante}
-                              </Typography>
-                            </Grid>
-                          )}
-                          <Grid size={{xs:12, md:6}} >
-                            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                              Fecha de Pago
-                            </Typography>
-                            <Typography variant="body1" sx={{ fontWeight: 600 }}>
-                              {new Date(formData.fecha_pago).toLocaleDateString('es-ES', { 
-                                day: '2-digit', 
-                                month: 'long', 
-                                year: 'numeric' 
-                              })}
-                            </Typography>
-                          </Grid>
-                          {comprobante && (
-                            <Grid size={{xs:12, md:6}} >
-                              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                                Comprobante Adjunto
-                              </Typography>
-                              <Stack direction="row" alignItems="center" spacing={1}>
-                                <CheckCircle sx={{ color: "#10b981", fontSize: 20 }} />
-                                <Typography variant="body1" sx={{ fontWeight: 600 }}>
-                                  {comprobante.name}
-                                </Typography>
-                              </Stack>
-                            </Grid>
-                          )}
-                        </Grid>
                       </Paper>
 
-                      <Alert severity="warning" sx={{ borderRadius: 3 }}>
-                        Al confirmar la inscripción, aceptas los términos y condiciones. Tu pago será verificado en las próximas 24-48 horas.
+                      <Alert severity="info" sx={{ borderRadius: 3 }}>
+                        Al hacer clic en <strong>Generar QR de Pago</strong>, reservaremos tus cupos por <strong>30 minutos</strong> para que completes el pago. No necesitas subir ningún comprobante.
                       </Alert>
                     </Stack>
                   </Box>
@@ -1353,7 +1396,7 @@ function InscripcionContent() {
                 ) : (
                   <Button
                     variant="contained"
-                    startIcon={<CheckCircle />}
+                    startIcon={<QrCode2 />}
                     onClick={handleSubmit}
                     disabled={isInscribiendo}
                     sx={{
@@ -1368,7 +1411,7 @@ function InscripcionContent() {
                       },
                     }}
                   >
-                    {isInscribiendo ? "Procesando..." : "Confirmar Inscripción"}
+                    {isInscribiendo ? "Generando QR..." : "Generar QR de Pago"}
                   </Button>
                 )}
               </Stack>
@@ -1504,20 +1547,20 @@ function InscripcionContent() {
                 </Stack>
               </Paper>
 
-              {/* QR para Pago */}
+              {/* Info Pago Digital SIP */}
               <Paper
                 elevation={0}
                 sx={{
                   p: 3,
                   borderRadius: 4,
-                  border: `3px dashed ${isDark ? "#f59e0b" : "#d97706"}`,
+                  border: `2px dashed ${isDark ? "#f59e0b" : "#d97706"}`,
                   background: isDark ? alpha("#f59e0b", 0.08) : alpha("#fef3c7", 1),
                   textAlign: "center",
                 }}
               >
                 <Chip
                   icon={<QrCode2 />}
-                  label="Código QR de Pago"
+                  label="Pago Automático SIP"
                   sx={{
                     mb: 2,
                     background: "linear-gradient(135deg, #f59e0b, #d97706)",
@@ -1525,68 +1568,12 @@ function InscripcionContent() {
                     fontWeight: 700,
                   }}
                 />
-
-                <Box
-                  sx={{
-                    width: "100%",
-                    aspectRatio: "1/1",
-                    background: "#fff",
-                    borderRadius: 3,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    mb: 2,
-                    animation: `${pulseQr} 3s infinite`,
-                    border: "4px solid #f59e0b",
-                    boxShadow: "0 8px 24px rgba(245, 158, 11, 0.3)",
-                    overflow: "hidden",
-                  }}
-                >
-                  <img src="/Qr.png" alt="QR de pago" style={{ width: "90%", height: "90%", objectFit: "contain" }} />
-                </Box>
-
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                  Escanea el código QR con tu app bancaria
+                <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1 }}>
+                  Banco BISA — QR Simple
                 </Typography>
-
-                <Divider sx={{ my: 2 }} />
-
-                <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 2 }}>
-                  Datos Bancarios
+                <Typography variant="body2" color="text.secondary">
+                  Al finalizar el formulario se generará un código QR único por el monto exacto. No necesitas subir capturas ni enviar comprobantes; el sistema confirma tu inscripción al instante cuando pagas.
                 </Typography>
-
-                <Stack spacing={1.5}>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary">
-                      Banco
-                    </Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                      Banco BISA
-                    </Typography>
-                  </Box>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary">
-                      Número de Cuenta
-                    </Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                      23124010
-                    </Typography>
-                  </Box>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary">
-                      Titular
-                    </Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                      La Voz de Cristo High School
-                    </Typography>
-                  </Box>
-                </Stack>
-
-                <Alert severity="warning" sx={{ mt: 3, borderRadius: 2 }}>
-                  <Typography variant="caption" sx={{ fontWeight: 600 }}>
-                    Recuerda adjuntar tu comprobante de pago para validar la inscripción
-                  </Typography>
-                </Alert>
               </Paper>
 
               {/* Información de Contacto */}

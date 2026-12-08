@@ -79,7 +79,10 @@ export default function CursosVacacionalesPage() {
 
   // Hooks con datos reales
   const { periodo, isLoading: loadingPeriodo, hayPeriodoActivo } = usePeriodoActivo();
-  const { paquetes, isLoading: loadingPaquetes } = usePaquetesVacacionales();
+  const { paquetes, isLoading: loadingPaquetes } = usePaquetesVacacionales(
+    periodo?.id ? { periodo_vacacional_id: periodo.id } : undefined,
+    { enabled: !!periodo?.id }
+  );
   
   // CORREGIDO: Filtros con límite aumentado
   const filtrosCursos = useMemo(() => {

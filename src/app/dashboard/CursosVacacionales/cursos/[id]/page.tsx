@@ -889,6 +889,7 @@ export const CursoDetalle: React.FC = () => {
                       completado: { color: '#8b5cf6', label: 'Completado' },
                       retirado: { color: '#6b7280', label: 'Retirado' },
                       rechazado: { color: '#ef4444', label: 'Rechazado' },
+                      expirado: { color: '#9ca3af', label: 'Expirado' },
                     }[inscripcion.estado] || { color: '#6b7280', label: inscripcion.estado };
 
                     return (

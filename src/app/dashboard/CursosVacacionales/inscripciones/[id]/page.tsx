@@ -42,8 +42,9 @@ import {
   PersonAdd,
   Badge,
   Wc,
-  Image as ImageIcon,
   HourglassEmpty,
+  Sync as SyncIcon,
+  QrCode2,
 } from '@mui/icons-material';
 import { useRouter, useParams } from 'next/navigation';
 import { useInscripcionVacacional, useInscripcionesVacacionales } from '@/hooks/useCursosVacacionales';
@@ -69,15 +70,15 @@ export const InscripcionDetalle: React.FC = () => {
 
   // Hooks
   const { inscripcion, isLoading } = useInscripcionVacacional(inscripcionId);
-  const { verificarPago, cambiarEstado, isVerificandoPago, isCambiandoEstado } = useInscripcionesVacacionales();
+  const { consultarSIP, cambiarEstado, isConsultandoSIP, isCambiandoEstado } = useInscripcionesVacacionales();
 
   const handleBack = () => {
     router.push('/dashboard/CursosVacacionales/inscripciones');
   };
 
-  const handleVerificarPago = () => {
-    if (inscripcionId) {
-      verificarPago(inscripcionId);
+  const handleConsultarSIP = () => {
+    if (inscripcion?.codigo_grupo) {
+      consultarSIP(inscripcion.codigo_grupo);
     }
   };
 
@@ -100,23 +101,17 @@ export const InscripcionDetalle: React.FC = () => {
     }
   };
 
-  const handleVerComprobante = () => {
-    if (inscripcion?.comprobante_pago_url) {
-      window.open(inscripcion.comprobante_pago_url, '_blank');
+  const formatFechaCorta = (fecha: string) => {
+    try {
+      return format(new Date(fecha), 'dd/MM/yyyy');
+    } catch {
+      return fecha;
     }
   };
 
   const formatFecha = (fecha: string) => {
     try {
       return format(new Date(fecha), "dd 'de' MMMM 'de' yyyy");
-    } catch {
-      return fecha;
-    }
-  };
-
-  const formatFechaCorta = (fecha: string) => {
-    try {
-      return format(new Date(fecha), 'dd/MM/yyyy');
     } catch {
       return fecha;
     }
@@ -130,6 +125,7 @@ export const InscripcionDetalle: React.FC = () => {
       completado: { color: '#8b5cf6', label: 'Completado', icon: <CheckCircle /> },
       retirado: { color: '#6b7280', label: 'Retirado', icon: <Cancel /> },
       rechazado: { color: '#ef4444', label: 'Rechazado', icon: <Cancel /> },
+      expirado: { color: '#9ca3af', label: 'Expirado', icon: <HourglassEmpty /> },
     };
     return configs[estado] || configs.pendiente;
   };
@@ -275,37 +271,14 @@ export const InscripcionDetalle: React.FC = () => {
                   </Box>
 
                   <Stack direction="row" spacing={1}>
-                    {inscripcion.comprobante_pago_url && (
-                      <Tooltip title="Ver Comprobante">
-                        <Button
-                          variant="outlined"
-                          size="small"
-                          onClick={handleVerComprobante}
-                          startIcon={<ImageIcon />}
-                          sx={{
-                            borderRadius: '12px',
-                            textTransform: 'none',
-                            fontWeight: 600,
-                            borderColor: '#3b82f6',
-                            color: '#3b82f6',
-                            '&:hover': {
-                              borderColor: '#2563eb',
-                              bgcolor: alpha('#3b82f6', 0.1),
-                            },
-                          }}
-                        >
-                          Ver Comprobante
-                        </Button>
-                      </Tooltip>
-                    )}
-                    {!inscripcion.pago_verificado && (
-                      <Tooltip title="Verificar Pago">
+                    {!inscripcion.pago_verificado && inscripcion.metodo_pago === 'qr' && inscripcion.codigo_grupo && (
+                      <Tooltip title="Consultar estado del QR en Banco BISA (Plan B)">
                         <Button
                           variant="contained"
                           size="small"
-                          onClick={handleVerificarPago}
-                          disabled={isVerificandoPago}
-                          startIcon={<CheckCircle />}
+                          onClick={handleConsultarSIP}
+                          disabled={isConsultandoSIP}
+                          startIcon={<SyncIcon />}
                           sx={{
                             borderRadius: '12px',
                             textTransform: 'none',
@@ -316,7 +289,7 @@ export const InscripcionDetalle: React.FC = () => {
                             },
                           }}
                         >
-                          Verificar Pago
+                          {isConsultandoSIP ? 'Consultando...' : 'Consultar SIP'}
                         </Button>
                       </Tooltip>
                     )}
@@ -658,19 +631,74 @@ export const InscripcionDetalle: React.FC = () => {
                     </Typography>
                     <Typography variant="h5" sx={{ fontWeight: 700, color: '#10b981' }}>
                       Bs.{' '}
-                      {inscripcion.monto_pagado.toLocaleString('es-BO', {
+                      {Number(inscripcion.monto_pagado || 0).toLocaleString('es-BO', {
                         minimumFractionDigits: 2,
                         maximumFractionDigits: 2,
                       })}
                     </Typography>
                   </Box>
 
-                  {inscripcion.numero_comprobante && (
+                  <Box>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                      MÉTODO DE PAGO
+                    </Typography>
+                    <Box sx={{ mt: 0.5 }}>
+                      <Chip
+                        icon={inscripcion.metodo_pago === 'qr' ? <QrCode2 /> : <AttachMoney />}
+                        label={inscripcion.metodo_pago === 'efectivo' ? 'Efectivo' : 'QR SIP (Banco BISA)'}
+                        size="small"
+                        variant="outlined"
+                        sx={{ fontWeight: 600 }}
+                      />
+                    </Box>
+                  </Box>
+
+                  {inscripcion.recibo_interno && (
                     <Box>
                       <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                        N° COMPROBANTE
+                        RECIBO INTERNO
                       </Typography>
-                      <Typography variant="body1">{inscripcion.numero_comprobante}</Typography>
+                      <Typography variant="body1" sx={{ fontWeight: 600 }}>{inscripcion.recibo_interno}</Typography>
+                    </Box>
+                  )}
+
+                  {inscripcion.qr_estado && (
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                        ESTADO DEL QR SIP
+                      </Typography>
+                      <Typography variant="body1" sx={{ textTransform: 'uppercase', fontWeight: 600 }}>
+                        {inscripcion.qr_estado}
+                      </Typography>
+                    </Box>
+                  )}
+
+                  {inscripcion.numero_referencia && (
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                        N° OPERACIÓN / REFERENCIA BANCARIA
+                      </Typography>
+                      <Typography variant="body1">{inscripcion.numero_referencia}</Typography>
+                    </Box>
+                  )}
+
+                  {inscripcion.banco_origen && (
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                        PAGADOR / BANCO ORIGEN
+                      </Typography>
+                      <Typography variant="body1">{inscripcion.banco_origen}</Typography>
+                    </Box>
+                  )}
+
+                  {inscripcion.qr_expiracion && !inscripcion.pago_verificado && (
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                        VENCIMIENTO DEL QR
+                      </Typography>
+                      <Typography variant="body2">
+                        {format(new Date(inscripcion.qr_expiracion), 'dd/MM/yyyy HH:mm')}
+                      </Typography>
                     </Box>
                   )}
 
@@ -682,57 +710,6 @@ export const InscripcionDetalle: React.FC = () => {
                       <Typography variant="body1">
                         {formatFechaCorta(inscripcion.fecha_pago)}
                       </Typography>
-                    </Box>
-                  )}
-
-                  {inscripcion.comprobante_pago_url && (
-                    <Box>
-                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                        COMPROBANTE DE PAGO
-                      </Typography>
-                      <Box
-                        sx={{
-                          mt: 1,
-                          p: 2,
-                          borderRadius: '12px',
-                          border: `2px dashed ${isDark ? alpha('#fff', 0.2) : alpha('#000', 0.1)}`,
-                          cursor: 'pointer',
-                          transition: 'all 0.2s ease',
-                          '&:hover': {
-                            borderColor: '#3b82f6',
-                            bgcolor: alpha('#3b82f6', 0.05),
-                          },
-                        }}
-                        onClick={handleVerComprobante}
-                      >
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                          <Avatar
-                            sx={{
-                              bgcolor: alpha('#3b82f6', 0.1),
-                              color: '#3b82f6',
-                            }}
-                          >
-                            <ImageIcon />
-                          </Avatar>
-                          <Box sx={{ flex: 1 }}>
-                            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                              Comprobante adjunto
-                            </Typography>
-                            <Typography variant="caption" color="text.secondary">
-                              Haz clic para ver el comprobante de pago
-                            </Typography>
-                          </Box>
-                          <Chip
-                            label="Ver"
-                            size="small"
-                            sx={{
-                              bgcolor: alpha('#3b82f6', 0.1),
-                              color: '#3b82f6',
-                              fontWeight: 600,
-                            }}
-                          />
-                        </Box>
-                      </Box>
                     </Box>
                   )}
 
@@ -953,6 +930,12 @@ export const InscripcionDetalle: React.FC = () => {
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <Cancel sx={{ fontSize: 18, color: '#ef4444' }} />
                   <span>Rechazado - Inscripción rechazada</span>
+                </Box>
+              </MenuItem>
+              <MenuItem value="expirado">
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <HourglassEmpty sx={{ fontSize: 18, color: '#9ca3af' }} />
+                  <span>Expirado - Tiempo límite vencido</span>
                 </Box>
               </MenuItem>
             </TextField>

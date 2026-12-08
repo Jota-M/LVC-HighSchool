@@ -43,6 +43,9 @@ import {
   ExpandMore,
   ExpandLess,
   Info,
+  QrCode2,
+  Refresh,
+  Download,
 } from '@mui/icons-material';
 import { keyframes } from '@mui/system';
 
@@ -51,7 +54,9 @@ import {
   usePaquetesVacacionales,
   usePeriodoActivo,
   useInscripcionesVacacionales,
+  useEstadoQRVacacional,
 } from '@/hooks/useCursosVacacionales';
+import { InscripcionGrupalResponse } from '@/types/cursoVacacionalTypes';
 
 const fadeIn = keyframes`
   from { opacity: 0; transform: translateY(10px); }
@@ -72,21 +77,31 @@ export default function InscripcionFormModal({
 
   // ✅ HOOKS CON DATOS REALES DE LA BD
   const { periodo, isLoading: loadingPeriodo } = usePeriodoActivo();
-  const { paquetes, isLoading: loadingPaquetes } = usePaquetesVacacionales();
+  const { paquetes, isLoading: loadingPaquetes } = usePaquetesVacacionales(
+    periodo?.id ? { periodo_vacacional_id: periodo.id } : undefined,
+    { enabled: !!periodo?.id }
+  );
   const { cursos, isLoading: loadingCursos } = useCursosVacacionales({
     periodo_vacacional_id: periodo?.id,
     activo: true,
     con_cupos: true,
     limit: 100,
   });
-  const { inscribir, isInscribiendo } = useInscripcionesVacacionales();
+  const { inscribirAsync, isInscribiendo } = useInscripcionesVacacionales();
 
   // Estados
   const [activeStep, setActiveStep] = useState(0);
   const [cursosSeleccionados, setCursosSeleccionados] = useState<number[]>([]);
   const [paqueteSeleccionado, setPaqueteSeleccionado] = useState<number | null>(null);
+  const [metodoPago, setMetodoPago] = useState<'efectivo' | 'qr'>('efectivo');
+  const [qrGenerado, setQrGenerado] = useState<InscripcionGrupalResponse | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [expandedCurso, setExpandedCurso] = useState<number | null>(null);
+
+  const { estadoQR, refetch: refetchQR } = useEstadoQRVacacional(
+    qrGenerado?.codigo_grupo || null,
+    !!qrGenerado
+  );
 
   const [formData, setFormData] = useState({
     // Estudiante
@@ -121,6 +136,8 @@ export default function InscripcionFormModal({
         setActiveStep(0);
         setCursosSeleccionados([]);
         setPaqueteSeleccionado(null);
+        setMetodoPago('efectivo');
+        setQrGenerado(null);
         setFormData({
           nombres: '',
           apellido_paterno: '',
@@ -242,7 +259,7 @@ export default function InscripcionFormModal({
     if (!validateStep(activeStep)) return;
 
     try {
-      await inscribir({
+      const resp = await inscribirAsync({
         cursos: cursosSeleccionados,
         paquete_id: paqueteSeleccionado || undefined,
         nombres: formData.nombres,
@@ -258,11 +275,16 @@ export default function InscripcionFormModal({
         email_tutor: formData.email_tutor || undefined,
         parentesco_tutor: formData.parentesco_tutor || undefined,
         monto_pagado: Number(formData.monto_pagado) || 0,
-        metodo_pago: 'efectivo',
+        metodo_pago: metodoPago,
         observaciones: formData.observaciones || undefined,
         observaciones_pago: formData.observaciones_pago || undefined,
       });
-      onClose();
+
+      if (metodoPago === 'qr' && resp.qr) {
+        setQrGenerado(resp);
+      } else {
+        onClose();
+      }
     } catch (error) {
       console.error('Error al inscribir:', error);
     }
@@ -426,7 +448,9 @@ export default function InscripcionFormModal({
                 fontWeight: 600,
               }}
             >
-              💵 Pago en Efectivo - Verificación Automática
+              {metodoPago === 'efectivo'
+                ? '💵 Pago en Efectivo - Verificación Automática'
+                : '📱 Pago con QR SIP (Banco BISA) - Válido 30 min'}
             </Typography>
           </Box>
         </Stack>
@@ -1000,7 +1024,7 @@ export default function InscripcionFormModal({
           )}
 
           {/* Step 2: Confirmación y Pago */}
-          {activeStep === 2 && (
+          {activeStep === 2 && !qrGenerado && (
             <Box>
               <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 4 }}>
                 <Avatar 
@@ -1150,27 +1174,51 @@ export default function InscripcionFormModal({
                       : `2px solid ${alpha('#f59e0b', 0.3)}`,
                   }}
                 >
-                  <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 3 }}>
-                    <Receipt sx={{ color: isDark ? '#facc15' : '#f59e0b', fontSize: 28 }} />
-                    <Typography variant="subtitle1" sx={{ fontWeight: 700, color: isDark ? '#facc15' : '#f59e0b' }}>
-                      💵 Pago en Efectivo
-                    </Typography>
+                  <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={2} sx={{ mb: 3 }}>
+                    <Stack direction="row" alignItems="center" spacing={2}>
+                      {metodoPago === 'efectivo' ? (
+                        <Receipt sx={{ color: isDark ? '#facc15' : '#f59e0b', fontSize: 28 }} />
+                      ) : (
+                        <QrCode2 sx={{ color: isDark ? '#facc15' : '#f59e0b', fontSize: 28 }} />
+                      )}
+                      <Typography variant="subtitle1" sx={{ fontWeight: 700, color: isDark ? '#facc15' : '#f59e0b' }}>
+                        {metodoPago === 'efectivo' ? '💵 Pago en Efectivo' : '📱 Pago con QR SIP (Banco BISA)'}
+                      </Typography>
+                    </Stack>
+
+                    <Stack direction="row" spacing={1}>
+                      <Button
+                        size="small"
+                        variant={metodoPago === 'efectivo' ? 'contained' : 'outlined'}
+                        onClick={() => setMetodoPago('efectivo')}
+                        sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 700 }}
+                      >
+                        Efectivo
+                      </Button>
+                      <Button
+                        size="small"
+                        variant={metodoPago === 'qr' ? 'contained' : 'outlined'}
+                        startIcon={<QrCode2 />}
+                        onClick={() => setMetodoPago('qr')}
+                        sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 700 }}
+                      >
+                        QR SIP
+                      </Button>
+                    </Stack>
                   </Stack>
 
                   <Grid container spacing={2}>
                     <Grid size={{xs:12, sm:6}}>
                       <TextField
-                        label="Monto Pagado *"
+                        label="Monto a Pagar"
                         type="number"
                         fullWidth
                         value={formData.monto_pagado}
-                        onChange={(e) => handleChange('monto_pagado', parseFloat(e.target.value))}
-                        error={!!errors.monto_pagado}
-                        helperText={errors.monto_pagado}
-                        sx={textFieldStyle}
                         InputProps={{
+                          readOnly: true,
                           startAdornment: <Typography sx={{ mr: 1, fontWeight: 600 }}>Bs.</Typography>
                         }}
+                        sx={textFieldStyle}
                       />
                     </Grid>
 
@@ -1220,22 +1268,33 @@ export default function InscripcionFormModal({
                     </Grid>
                   </Grid>
 
-                  <Alert 
-                    severity="success" 
-                    icon={<CheckCircle />} 
-                    sx={{ 
-                      mt: 3,
-                      borderRadius: 2,
-                      border: isDark ? `1px solid ${alpha('#10b981', 0.3)}` : `1px solid ${alpha('#10b981', 0.2)}`,
-                    }}
-                  >
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                      ✅ Pago Verificado Automáticamente
-                    </Typography>
-                    <Typography variant="caption">
-                      Se generará un <strong>recibo interno</strong> automáticamente al confirmar la inscripción. El pago se marcará como verificado de inmediato.
-                    </Typography>
-                  </Alert>
+                  {metodoPago === 'efectivo' ? (
+                    <Alert 
+                      severity="success" 
+                      icon={<CheckCircle />} 
+                      sx={{ 
+                        mt: 3,
+                        borderRadius: 2,
+                        border: isDark ? `1px solid ${alpha('#10b981', 0.3)}` : `1px solid ${alpha('#10b981', 0.2)}`,
+                      }}
+                    >
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        ✅ Pago en Efectivo Verificado Automáticamente
+                      </Typography>
+                      <Typography variant="caption">
+                        Se generará un <strong>recibo interno</strong> automáticamente y el ingreso quedará registrado al confirmar.
+                      </Typography>
+                    </Alert>
+                  ) : (
+                    <Alert severity="info" icon={<QrCode2 />} sx={{ mt: 3, borderRadius: 2 }}>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        📱 QR SIP de Banco BISA (30 minutos)
+                      </Typography>
+                      <Typography variant="caption">
+                        Al confirmar se generará un código QR en pantalla para que el padre/tutor lo escanee desde su banco.
+                      </Typography>
+                    </Alert>
+                  )}
                 </Paper>
 
                 {/* Resumen Total */}
@@ -1286,6 +1345,81 @@ export default function InscripcionFormModal({
               </Stack>
             </Box>
           )}
+
+          {/* Vista QR SIP generado en ventanilla */}
+          {qrGenerado && qrGenerado.qr && (
+            <Box sx={{ textAlign: 'center', py: 2 }}>
+              {estadoQR?.estado === 'PAGADO' ? (
+                <Alert severity="success" sx={{ borderRadius: 3, p: 3, textAlign: 'center' }}>
+                  <CheckCircle sx={{ fontSize: 64, color: '#10b981', mb: 1 }} />
+                  <Typography variant="h5" sx={{ fontWeight: 800, color: '#10b981', mb: 1 }}>
+                    ¡Pago QR Confirmado!
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Código de grupo: <strong>{qrGenerado.codigo_grupo}</strong> • Bs. {Number(qrGenerado.monto_pagado).toFixed(2)}
+                  </Typography>
+                </Alert>
+              ) : (
+                <Stack spacing={2.5} alignItems="center">
+                  <Chip
+                    icon={<QrCode2 />}
+                    label={`QR SIP — Código ${qrGenerado.codigo_grupo}`}
+                    color="warning"
+                    sx={{ fontWeight: 700 }}
+                  />
+                  <Typography variant="h4" sx={{ fontWeight: 900, color: '#f59e0b' }}>
+                    Bs. {Number(qrGenerado.monto_pagado).toFixed(2)}
+                  </Typography>
+                  <Box
+                    sx={{
+                      p: 2,
+                      bgcolor: '#fff',
+                      borderRadius: 3,
+                      border: '4px solid #f59e0b',
+                      maxWidth: 260,
+                    }}
+                  >
+                    <img
+                      src={`data:image/png;base64,${qrGenerado.qr.imagenQr}`}
+                      alt="QR SIP"
+                      style={{ width: '100%', height: 'auto', display: 'block' }}
+                    />
+                  </Box>
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <CircularProgress size={16} color="warning" />
+                    <Typography variant="caption" color="text.secondary">
+                      Esperando confirmación automática de Banco BISA (expira en 30 min)...
+                    </Typography>
+                  </Stack>
+                  <Stack direction="row" spacing={1.5}>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={<Download />}
+                      onClick={() => {
+                        const link = document.createElement('a');
+                        link.href = `data:image/png;base64,${qrGenerado.qr!.imagenQr}`;
+                        link.download = `qr-${qrGenerado.codigo_grupo}.png`;
+                        link.click();
+                      }}
+                      sx={{ textTransform: 'none', borderRadius: 2 }}
+                    >
+                      Descargar QR
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={<Refresh />}
+                      onClick={() => refetchQR()}
+                      sx={{ textTransform: 'none', borderRadius: 2 }}
+                    >
+                      Verificar ahora
+                    </Button>
+                  </Stack>
+                </Stack>
+              )}
+            </Box>
+          )}
         </Box>
       </DialogContent>
 
@@ -1311,10 +1445,10 @@ export default function InscripcionFormModal({
             },
           }}
         >
-          Cancelar
+          {qrGenerado ? 'Cerrar' : 'Cancelar'}
         </Button>
 
-        {activeStep > 0 && (
+        {!qrGenerado && activeStep > 0 && (
           <Button
             onClick={handleBack}
             startIcon={<ArrowBack />}
@@ -1331,7 +1465,7 @@ export default function InscripcionFormModal({
           </Button>
         )}
 
-        {activeStep < steps.length - 1 ? (
+        {!qrGenerado && (activeStep < steps.length - 1 ? (
           <Button
             variant="contained"
             onClick={handleNext}
@@ -1396,9 +1530,13 @@ export default function InscripcionFormModal({
               transition: 'all 0.3s',
             }}
           >
-            {isInscribiendo ? 'Procesando...' : '✅ Confirmar Inscripción'}
+            {isInscribiendo
+              ? 'Procesando...'
+              : metodoPago === 'qr'
+              ? '📱 Generar QR SIP'
+              : '✅ Confirmar Inscripción'}
           </Button>
-        )}
+        ))}
       </DialogActions>
     </Dialog>
   );

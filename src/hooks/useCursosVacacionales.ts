@@ -5,6 +5,9 @@ import { useSnackbar } from 'notistack';
 import cursoVacacionalService from '@/services/cursoVacacionalService';
 import {
   PaqueteVacacional,
+  PaqueteVacacionalCreate,
+  PaqueteVacacionalUpdate,
+  PaqueteVacacionalFilters,
   PeriodoVacacional,
   PeriodoVacacionalCreate,
   PeriodoVacacionalUpdate,
@@ -20,7 +23,8 @@ import {
   CambiarEstadoInscripcion,
   EstadisticasPeriodo,
   InscripcionGrupalResponse,
-  InscripcionVacacionalUpdate
+  InscripcionVacacionalUpdate,
+  EstadoQRVacacionalResponse,
 } from '@/types/cursoVacacionalTypes';
 
 // =============================================
@@ -56,27 +60,118 @@ export const useInscripcionPDF = () => {
     }
   }, [enqueueSnackbar]);
 
+  const descargarPDFPublico = useCallback(async (inscripcionId: number) => {
+    try {
+      setIsDownloading(true);
+      await cursoVacacionalService.pdf.descargarPDFPublico(inscripcionId);
+      enqueueSnackbar('Comprobante PDF descargado', { variant: 'success' });
+    } catch (error: any) {
+      enqueueSnackbar(
+        error.response?.data?.message || 'Error al descargar PDF',
+        { variant: 'error' }
+      );
+    } finally {
+      setIsDownloading(false);
+    }
+  }, [enqueueSnackbar]);
+
   return {
     descargarPDF,
+    descargarPDFPublico,
     previsualizarPDF,
     isDownloading,
   };
 };
 
 // =============================================
-// HOOK: Paquetes Vacacionales
+// HOOK: Paquetes Vacacionales (Público)
 // =============================================
-export const usePaquetesVacacionales = () => {
+export const usePaquetesVacacionales = (
+  filters?: PaqueteVacacionalFilters,
+  options?: { enabled?: boolean }
+) => {
   const { data: paquetes, isLoading, error } = useQuery<PaqueteVacacional[]>({
-    queryKey: ['paquetes-vacacionales'],
-    queryFn: () => cursoVacacionalService.paquetes.listar(),
+    queryKey: ['paquetes-vacacionales', filters],
+    queryFn: () => cursoVacacionalService.paquetes.listar(filters),
     staleTime: 1000 * 60 * 10,
+    enabled: options?.enabled !== undefined ? options.enabled : true,
   });
 
   return {
     paquetes: paquetes || [],
     isLoading,
     error,
+  };
+};
+
+// =============================================
+// HOOK: Paquetes Vacacionales (Admin CRUD)
+// =============================================
+export const usePaquetesVacacionalesAdmin = (filters?: PaqueteVacacionalFilters) => {
+  const queryClient = useQueryClient();
+  const { enqueueSnackbar } = useSnackbar();
+  const [localFilters, setLocalFilters] = useState<PaqueteVacacionalFilters>(filters || {});
+
+  const { data: paquetes, isLoading, error, refetch } = useQuery<PaqueteVacacional[]>({
+    queryKey: ['paquetes-vacacionales-admin', localFilters],
+    queryFn: () => cursoVacacionalService.paquetes.listarAdmin(localFilters),
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const crearMutation = useMutation({
+    mutationFn: (data: PaqueteVacacionalCreate) => cursoVacacionalService.paquetes.crear(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['paquetes-vacacionales-admin'] });
+      queryClient.invalidateQueries({ queryKey: ['paquetes-vacacionales'] });
+      enqueueSnackbar('Paquete creado exitosamente', { variant: 'success' });
+    },
+    onError: (error: any) => {
+      enqueueSnackbar(error.response?.data?.message || 'Error al crear paquete', { variant: 'error' });
+    },
+  });
+
+  const actualizarMutation = useMutation({
+    mutationFn: ({ id, data }: { id: number; data: PaqueteVacacionalUpdate }) =>
+      cursoVacacionalService.paquetes.actualizar(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['paquetes-vacacionales-admin'] });
+      queryClient.invalidateQueries({ queryKey: ['paquetes-vacacionales'] });
+      enqueueSnackbar('Paquete actualizado exitosamente', { variant: 'success' });
+    },
+    onError: (error: any) => {
+      enqueueSnackbar(error.response?.data?.message || 'Error al actualizar paquete', { variant: 'error' });
+    },
+  });
+
+  const eliminarMutation = useMutation({
+    mutationFn: (id: number) => cursoVacacionalService.paquetes.eliminar(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['paquetes-vacacionales-admin'] });
+      queryClient.invalidateQueries({ queryKey: ['paquetes-vacacionales'] });
+      enqueueSnackbar('Paquete eliminado exitosamente', { variant: 'success' });
+    },
+    onError: (error: any) => {
+      enqueueSnackbar(error.response?.data?.message || 'Error al eliminar paquete', { variant: 'error' });
+    },
+  });
+
+  const actualizarFiltros = useCallback((newFilters: Partial<PaqueteVacacionalFilters>) => {
+    setLocalFilters((prev) => ({ ...prev, ...newFilters }));
+  }, []);
+
+  return {
+    paquetes: paquetes || [],
+    isLoading,
+    error,
+    filters: localFilters,
+    actualizarFiltros,
+    refetch,
+    crear: crearMutation.mutate,
+    actualizar: actualizarMutation.mutate,
+    eliminar: eliminarMutation.mutate,
+    isCreating: crearMutation.isPending,
+    isUpdating: actualizarMutation.isPending,
+    isDeleting: eliminarMutation.isPending,
   };
 };
 
@@ -369,18 +464,16 @@ export const useInscripcionesVacacionales = (filters?: InscripcionVacacionalFilt
   // CORREGIDO: Ahora recibe FormInscripcionPublica directamente
   const inscribirPublicoMutation = useMutation({
     mutationFn: (data: FormInscripcionPublica) => {
-      // Validación antes de enviar
       if (!data.cursos || !Array.isArray(data.cursos) || data.cursos.length === 0) {
         throw new Error('Debe seleccionar al menos un curso');
       }
 
-      // El servicio ya maneja la conversión a FormData
       return cursoVacacionalService.inscripciones.inscribirPublico(data);
     },
     onSuccess: (data: InscripcionGrupalResponse) => {
       enqueueSnackbar(
-        `¡Inscripción exitosa! ${data.total_cursos} curso(s) registrado(s). Código: ${data.codigo_grupo}`,
-        { variant: 'success', autoHideDuration: 5000 }
+        `¡Cupo reservado! ${data.total_cursos} curso(s). Escanea el QR para completar el pago.`,
+        { variant: 'info', autoHideDuration: 5000 }
       );
     },
     onError: (error: any) => {
@@ -391,7 +484,6 @@ export const useInscripcionesVacacionales = (filters?: InscripcionVacacionalFilt
 
   const inscribirMutation = useMutation({
     mutationFn: (data: FormInscripcionPublica) => {
-      // Validación antes de enviar
       if (!data.cursos || !Array.isArray(data.cursos) || data.cursos.length === 0) {
         throw new Error('Debe seleccionar al menos un curso');
       }
@@ -402,13 +494,44 @@ export const useInscripcionesVacacionales = (filters?: InscripcionVacacionalFilt
       queryClient.invalidateQueries({ queryKey: ['inscripciones-vacacionales'] });
       queryClient.invalidateQueries({ queryKey: ['cursos-vacacionales'] });
       enqueueSnackbar(
-        `Inscripción creada: ${data.total_cursos} curso(s). Código: ${data.codigo_grupo}`,
+        data.metodo_pago === 'efectivo'
+          ? `Inscripción creada y pagada (${data.recibo_interno}). Código: ${data.codigo_grupo}`
+          : `QR generado para ${data.total_cursos} curso(s). Código: ${data.codigo_grupo}`,
         { variant: 'success', autoHideDuration: 5000 }
       );
     },
     onError: (error: any) => {
       const mensaje = error.response?.data?.message || error.message || 'Error al inscribir';
       enqueueSnackbar(mensaje, { variant: 'error' });
+    },
+  });
+
+  const regenerarQRMutation = useMutation({
+    mutationFn: (codigo_grupo: string) =>
+      cursoVacacionalService.inscripciones.regenerarQRPublico(codigo_grupo),
+    onSuccess: () => {
+      enqueueSnackbar('Nuevo QR generado. Tienes 30 minutos para pagar.', { variant: 'info' });
+    },
+    onError: (error: any) => {
+      enqueueSnackbar(error.response?.data?.message || 'Error al regenerar QR', { variant: 'error' });
+    },
+  });
+
+  const consultarSIPMutation = useMutation({
+    mutationFn: (codigo_grupo: string) =>
+      cursoVacacionalService.inscripciones.consultarEstadoSIP(codigo_grupo),
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['inscripciones-vacacionales'] });
+      queryClient.invalidateQueries({ queryKey: ['inscripcion-vacacional'] });
+      queryClient.invalidateQueries({ queryKey: ['estadisticas-periodo'] });
+      if (data.confirmado) {
+        enqueueSnackbar('Pago confirmado desde SIP Banco BISA', { variant: 'success' });
+      } else {
+        enqueueSnackbar(`Estado en SIP: ${data.estado_sip}`, { variant: 'info' });
+      }
+    },
+    onError: (error: any) => {
+      enqueueSnackbar(error.response?.data?.message || 'Error al consultar SIP', { variant: 'error' });
     },
   });
 
@@ -476,16 +599,48 @@ export const useInscripcionesVacacionales = (filters?: InscripcionVacacionalFilt
     actualizarFiltros,
     refetch,
     inscribirPublico: inscribirPublicoMutation.mutate,
+    inscribirPublicoAsync: inscribirPublicoMutation.mutateAsync,
     inscribir: inscribirMutation.mutate,
+    inscribirAsync: inscribirMutation.mutateAsync,
+    regenerarQR: regenerarQRMutation.mutateAsync,
+    consultarSIP: consultarSIPMutation.mutate,
     verificarPago: verificarPagoMutation.mutate,
     cambiarEstado: cambiarEstadoMutation.mutate,
     eliminar: eliminarMutation.mutate,
     isInscribiendo: inscribirPublicoMutation.isPending || inscribirMutation.isPending,
+    isRegenerandoQR: regenerarQRMutation.isPending,
+    isConsultandoSIP: consultarSIPMutation.isPending,
     isVerificandoPago: verificarPagoMutation.isPending,
     isCambiandoEstado: cambiarEstadoMutation.isPending,
     isEliminando: eliminarMutation.isPending,
     actualizar: actualizarMutation.mutate,
     isUpdating: actualizarMutation.isPending,
+  };
+};
+
+// =============================================
+// HOOK: Polling Estado QR Vacacional
+// =============================================
+export const useEstadoQRVacacional = (codigoGrupo: string | null, enabled = true) => {
+  const { data, isLoading, error, refetch } = useQuery<EstadoQRVacacionalResponse>({
+    queryKey: ['estado-qr-vacacional', codigoGrupo],
+    queryFn: () => cursoVacacionalService.inscripciones.consultarEstadoQRPublico(codigoGrupo!),
+    enabled: !!codigoGrupo && enabled,
+    refetchInterval: (query) => {
+      const estado = query.state.data?.estado;
+      if (estado === 'PAGADO' || estado === 'EXPIRADO' || estado === 'CANCELADO') {
+        return false;
+      }
+      return 5000;
+    },
+    refetchIntervalInBackground: false,
+  });
+
+  return {
+    estadoQR: data,
+    isLoading,
+    error,
+    refetch,
   };
 };
 

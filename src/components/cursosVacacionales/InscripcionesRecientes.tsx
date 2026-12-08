@@ -90,6 +90,11 @@ export const InscripcionesRecientes: React.FC<InscripcionesRecientesProps> = ({ 
         label: 'Rechazado',
         icon: <Circle sx={{ fontSize: 18 }} />,
       },
+      expirado: {
+        color: '#9ca3af',
+        label: 'Expirado',
+        icon: <HourglassEmpty sx={{ fontSize: 18 }} />,
+      },
     };
     return configs[estado] || configs.pendiente;
   };

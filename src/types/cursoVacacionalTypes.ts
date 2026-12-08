@@ -5,12 +5,35 @@
 // ============================================
 export interface PaqueteVacacional {
   id: number;
+  periodo_vacacional_id: number | null;
+  periodo_nombre?: string;
+  periodo_codigo?: string | null;
   nombre: string;
   cantidad_cursos: number;
   precio: number;
+  descripcion?: string | null;
   activo: boolean;
   created_at: string;
   updated_at: string;
+  deleted_at?: string | null;
+  total_inscripciones?: number;
+}
+
+export interface PaqueteVacacionalCreate {
+  periodo_vacacional_id: number;
+  nombre: string;
+  cantidad_cursos: number;
+  precio: number;
+  descripcion?: string;
+  activo?: boolean;
+}
+
+export interface PaqueteVacacionalUpdate extends Partial<PaqueteVacacionalCreate> {}
+
+export interface PaqueteVacacionalFilters {
+  periodo_vacacional_id?: number;
+  search?: string;
+  activo?: boolean;
 }
 
 // ============================================
@@ -118,9 +141,11 @@ export interface FormCursoVacacional extends CursoVacacionalCreate {
 }
 
 // ============================================
-// INSCRIPCION VACACIONAL (CON PAQUETES)
+// INSCRIPCION VACACIONAL (CON PAQUETES + SIP QR)
 // ============================================
-export type MetodoPago = 'transferencia' | 'efectivo' | 'qr' | 'tarjeta';
+export type MetodoPago = 'qr' | 'efectivo';
+
+export type EstadoQRVacacional = 'generado' | 'pagado' | 'expirado' | 'cancelado';
 
 export type EstadoInscripcionVacacional = 
   | 'pendiente' 
@@ -128,16 +153,19 @@ export type EstadoInscripcionVacacional =
   | 'activo' 
   | 'completado' 
   | 'retirado' 
-  | 'rechazado';
+  | 'rechazado'
+  | 'expirado';
 
 export interface InscripcionVacacional {
   id: number;
   codigo_inscripcion: string;
-  codigo_grupo: string | null; // NUEVO
-  paquete_id: number | null; // NUEVO
+  codigo_grupo: string | null;
+  paquete_id: number | null;
   curso_vacacional_id: number;
   
-  metodo_pago: MetodoPago;
+  pago_id?: number | null;
+  codigo_pago?: string | null;
+  metodo_pago: MetodoPago | null;
   recibo_interno: string | null;
   observaciones_pago: string | null;
 
@@ -156,12 +184,19 @@ export interface InscripcionVacacional {
   parentesco_tutor: string | null;
   
   monto_pagado: number;
-  numero_comprobante: string | null;
   fecha_pago: string | null;
-  comprobante_pago_url: string | null;
+  fecha_limite_pago?: string | null;
   pago_verificado: boolean;
   verificado_por: number | null;
   fecha_verificacion: string | null;
+
+  qr_data?: string | null;
+  qr_image_url?: string | null;
+  qr_expiracion?: string | null;
+  qr_estado?: EstadoQRVacacional | null;
+  transaccion_id?: string | null;
+  banco_origen?: string | null;
+  numero_referencia?: string | null;
   
   estado: EstadoInscripcionVacacional;
   observaciones: string | null;
@@ -181,15 +216,14 @@ export interface InscripcionVacacional {
   curso_hora_fin?: string;
   periodo_nombre?: string;
   periodo_tipo?: string;
-  paquete_nombre?: string; // NUEVO
-  paquete_cantidad?: number; // NUEVO
-  paquete_precio?: number; // NUEVO
+  paquete_nombre?: string;
+  paquete_cantidad?: number;
+  paquete_precio?: number;
   verificado_por_username?: string;
 }
 
-// NUEVO: Para inscripciones con múltiples cursos
 export interface InscripcionVacacionalCreate {
-  cursos: number[]; // Array de IDs de cursos
+  cursos: number[];
   paquete_id?: number;
   
   nombres: string;
@@ -206,12 +240,10 @@ export interface InscripcionVacacionalCreate {
   email_tutor?: string;
   parentesco_tutor?: string;
   
-  monto_pagado: number;
-  metodo_pago?: MetodoPago; // NUEVO
-  numero_comprobante?: string;
-  fecha_pago?: string;
+  monto_pagado?: number;
+  metodo_pago?: MetodoPago;
   observaciones?: string;
-  observaciones_pago?: string; // NUEVO
+  observaciones_pago?: string;
 }
 
 export interface InscripcionVacacionalUpdate {
@@ -296,11 +328,35 @@ export interface InscripcionesResponse {
   };
 }
 
-// NUEVO: Respuesta de inscripción grupal
+export interface QRVacacionalData {
+  imagenQr: string;
+  alias: string;
+  qr_expiracion: string;
+  bancoDestino?: string;
+  cuentaDestino?: string;
+  fechaVencimiento?: string;
+}
+
 export interface InscripcionGrupalResponse {
   codigo_grupo: string;
+  codigo_pago?: string;
+  recibo_interno?: string | null;
+  metodo_pago: MetodoPago;
+  monto_pagado: number;
   total_cursos: number;
   inscripciones: InscripcionVacacional[];
+  requiere_verificacion: boolean;
+  qr?: QRVacacionalData | null;
+}
+
+export interface EstadoQRVacacionalResponse {
+  estado: 'PENDIENTE' | 'PAGADO' | 'EXPIRADO' | 'CANCELADO';
+  codigo_grupo: string;
+  qr_expiracion: string | null;
+  monto_pagado: number;
+  inscripcion_id_principal: number;
+  pago_verificado: boolean;
+  numero_referencia?: string | null;
 }
 
 // ============================================
@@ -313,19 +369,17 @@ export interface EstadisticasPeriodo {
   activas: number;
   completadas: number;
   retiradas: number;
+  rechazadas?: number;
+  expiradas?: number;
+  pagos_verificados?: number;
   total_ingresos: string;
-  total_estudiantes: number; // NUEVO
+  total_estudiantes: number;
 }
 
 // ============================================
 // FORMULARIOS
 // ============================================
-export interface FormInscripcionPublica extends InscripcionVacacionalCreate {
-  comprobante?: File;
-}
-export interface FormInscripcionPublica extends InscripcionVacacionalCreate {
-  comprobante?: File;
-}
+export interface FormInscripcionPublica extends InscripcionVacacionalCreate {}
 export interface FormPeriodoVacacional extends PeriodoVacacionalCreate {}
 
 // ============================================
