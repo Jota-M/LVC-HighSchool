@@ -45,6 +45,13 @@ export interface ReportePreInscripcionEstadisticoParams extends ReporteBaseParam
   fecha_fin?: string;
 }
 
+export interface ReportePreliminar2027Params extends ReporteBaseParams {
+  grado_id?: number;
+  turno_id?: number;
+  tipo_estudiante?: 'todos' | 'regular' | 'hermano' | 'preinscripcion';
+  anio_destino?: number;
+}
+
 // ==========================================
 // DATOS PARA UI
 // ==========================================

@@ -31,14 +31,15 @@ import {
 } from '@mui/icons-material';
 import { useReportes } from '@/hooks/useReportes';
 import { gestionAcademicaService } from '@/services/estudiantesService';
-import { PeriodoAcademico, Paralelo, NivelAcademico } from '@/types/estudianteTypes';
+import { PeriodoAcademico, Paralelo, NivelAcademico, Grado } from '@/types/estudianteTypes';
 
 type TipoReporte =
   | 'paralelo'
   | 'estadistico_matricula'
   | 'preinscripcion_listado'
   | 'preinscripcion_estadistico'
-  | 'preinscripcion_entrevistas';
+  | 'preinscripcion_entrevistas'
+  | 'preliminar_2027';
 
 interface ModalGenerarReporteProps {
   open: boolean;
@@ -58,6 +59,7 @@ export const ModalGenerarReporte: React.FC<ModalGenerarReporteProps> = ({
     generarReporteEstadistico,
     generarReportePreInscripcionListado,
     generarReportePreInscripcionEstadistico,
+    generarReportePreliminar2027,
     isGenerating,
   } = useReportes();
 
@@ -69,18 +71,28 @@ export const ModalGenerarReporte: React.FC<ModalGenerarReporteProps> = ({
 
   // Estados para pre-inscripciones
   const [estadoPreinscripcion, setEstadoPreinscripcion] = useState<string>('');
+  const [gradoPreinscripcion, setGradoPreinscripcion] = useState<string>('');
   const [turnoPreinscripcion, setTurnoPreinscripcion] = useState<string>('');
   const [fechaInicio, setFechaInicio] = useState<string>('');
   const [fechaFin, setFechaFin] = useState<string>('');
+
+  // Estados para preliminar 2027
+  const [gradoPreliminarId, setGradoPreliminarId] = useState<number | ''>('');
+  const [turnoPreliminarId, setTurnoPreliminarId] = useState<number | ''>('');
+  const [tipoEstudiantePreliminar, setTipoEstudiantePreliminar] = useState<
+    'todos' | 'regular' | 'hermano' | 'preinscripcion'
+  >('todos');
 
   // Datos cargados
   const [periodos, setPeriodos] = useState<PeriodoAcademico[]>([]);
   const [paralelos, setParalelos] = useState<Paralelo[]>([]);
   const [niveles, setNiveles] = useState<NivelAcademico[]>([]);
+  const [grados, setGrados] = useState<Grado[]>([]);
   const [turnos, setTurnos] = useState<any[]>([]);
   const [loadingPeriodos, setLoadingPeriodos] = useState(false);
   const [loadingParalelos, setLoadingParalelos] = useState(false);
   const [loadingNiveles, setLoadingNiveles] = useState(false);
+  const [loadingGrados, setLoadingGrados] = useState(false);
   const [loadingTurnos, setLoadingTurnos] = useState(false);
 
   // ==========================================
@@ -94,7 +106,11 @@ export const ModalGenerarReporte: React.FC<ModalGenerarReporteProps> = ({
       if (esReporteMatricula()) {
         cargarPeriodos();
         cargarNiveles();
+      } else if (tipo === 'preliminar_2027') {
+        cargarGrados();
+        cargarTurnos();
       } else {
+        cargarGrados();
         cargarTurnos();
         // Para pre-inscripciones, inicializar fechas del mes actual
         const hoy = new Date();
@@ -179,6 +195,18 @@ export const ModalGenerarReporte: React.FC<ModalGenerarReporteProps> = ({
     }
   };
 
+  const cargarGrados = async () => {
+    setLoadingGrados(true);
+    try {
+      const data = await gestionAcademicaService.obtenerGrados();
+      setGrados(data);
+    } catch (error) {
+      console.error('Error al cargar grados:', error);
+    } finally {
+      setLoadingGrados(false);
+    }
+  };
+
   // ==========================================
   // UTILIDADES
   // ==========================================
@@ -197,9 +225,13 @@ export const ModalGenerarReporte: React.FC<ModalGenerarReporteProps> = ({
     setParaleloId('');
     setNivelId('');
     setEstadoPreinscripcion('');
+    setGradoPreinscripcion('');
     setTurnoPreinscripcion('');
     setFechaInicio('');
     setFechaFin('');
+    setGradoPreliminarId('');
+    setTurnoPreliminarId('');
+    setTipoEstudiantePreliminar('todos');
   };
 
   const getTitulo = () => {
@@ -214,6 +246,8 @@ export const ModalGenerarReporte: React.FC<ModalGenerarReporteProps> = ({
         return 'Padrón de Entrevistas Programadas';
       case 'preinscripcion_estadistico':
         return 'Estadísticas de Pre-inscripciones';
+      case 'preliminar_2027':
+        return 'Lista Preliminar de Estudiantes 2027';
       default:
         return 'Generar Reporte';
     }
@@ -238,6 +272,7 @@ export const ModalGenerarReporte: React.FC<ModalGenerarReporteProps> = ({
       case 'preinscripcion_listado':
       case 'preinscripcion_entrevistas':
       case 'preinscripcion_estadistico':
+      case 'preliminar_2027':
         return true; // Los filtros son opcionales
       default:
         return false;
@@ -271,6 +306,7 @@ export const ModalGenerarReporte: React.FC<ModalGenerarReporteProps> = ({
       case 'preinscripcion_listado':
         generarReportePreInscripcionListado({
           estado: estadoPreinscripcion || undefined,
+          grado: gradoPreinscripcion || undefined,
           turno: turnoPreinscripcion || undefined,
           fecha_inicio: fechaInicio || undefined,
           fecha_fin: fechaFin || undefined,
@@ -281,6 +317,7 @@ export const ModalGenerarReporte: React.FC<ModalGenerarReporteProps> = ({
       case 'preinscripcion_entrevistas':
         generarReportePreInscripcionListado({
           estado: 'entrevista_programada',
+          grado: gradoPreinscripcion || undefined,
           turno: turnoPreinscripcion || undefined,
           fecha_inicio: fechaInicio || undefined,
           fecha_fin: fechaFin || undefined,
@@ -293,6 +330,16 @@ export const ModalGenerarReporte: React.FC<ModalGenerarReporteProps> = ({
         generarReportePreInscripcionEstadistico({
           fecha_inicio: fechaInicio || undefined,
           fecha_fin: fechaFin || undefined,
+          formato,
+        });
+        break;
+
+      case 'preliminar_2027':
+        generarReportePreliminar2027({
+          grado_id: gradoPreliminarId ? Number(gradoPreliminarId) : undefined,
+          turno_id: turnoPreliminarId ? Number(turnoPreliminarId) : undefined,
+          tipo_estudiante: tipoEstudiantePreliminar,
+          anio_destino: 2027,
           formato,
         });
         break;
@@ -457,6 +504,31 @@ export const ModalGenerarReporte: React.FC<ModalGenerarReporteProps> = ({
                 </FormControl>
               )}
 
+              {/* Filtro de Grado (para listado y entrevistas) */}
+              {(tipo === 'preinscripcion_listado' || tipo === 'preinscripcion_entrevistas') && (
+                <FormControl fullWidth>
+                  <InputLabel>Grado (Opcional)</InputLabel>
+                  <Select
+                    value={gradoPreinscripcion}
+                    onChange={(e) => setGradoPreinscripcion(e.target.value)}
+                    disabled={isGenerating || loadingGrados}
+                    label="Grado (Opcional)"
+                    startAdornment={
+                      <FilterIcon sx={{ mr: 1, color: 'text.secondary' }} />
+                    }
+                  >
+                    <MenuItem value="">
+                      <em>Todos los grados</em>
+                    </MenuItem>
+                    {grados.map((g) => (
+                      <MenuItem key={g.id} value={g.nombre}>
+                        {g.nombre}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              )}
+
               {/* Filtro de Turno (para listado y entrevistas) */}
               {(tipo === 'preinscripcion_listado' || tipo === 'preinscripcion_entrevistas') && (
                 <FormControl fullWidth>
@@ -527,6 +599,80 @@ export const ModalGenerarReporte: React.FC<ModalGenerarReporteProps> = ({
                   Deja vacío para incluir todas las fechas
                 </Typography>
               </Box>
+            </>
+          )}
+
+          {/* ==========================================
+              CAMPOS PARA LISTA PRELIMINAR 2027
+              ========================================== */}
+          {tipo === 'preliminar_2027' && (
+            <>
+              <Typography variant="body2" color="text.secondary">
+                Incluye estudiantes regulares (confirmados y pendientes, excluyendo no continúa/anulados), hermanos con cupo confirmado y preinscripciones con cupo asignado para la gestión 2027.
+              </Typography>
+
+              <FormControl fullWidth>
+                <InputLabel>Grado Destino 2027 (Opcional)</InputLabel>
+                <Select
+                  value={gradoPreliminarId}
+                  onChange={(e) => setGradoPreliminarId(e.target.value as number | '')}
+                  disabled={loadingGrados || isGenerating}
+                  label="Grado Destino 2027 (Opcional)"
+                >
+                  <MenuItem value="">
+                    <em>Todos los grados</em>
+                  </MenuItem>
+                  {grados.map((g) => (
+                    <MenuItem key={g.id} value={g.id}>
+                      {g.nombre}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+
+              <FormControl fullWidth>
+                <InputLabel>Turno (Opcional)</InputLabel>
+                <Select
+                  value={turnoPreliminarId}
+                  onChange={(e) => setTurnoPreliminarId(e.target.value as number | '')}
+                  disabled={loadingTurnos || isGenerating}
+                  label="Turno (Opcional)"
+                  startAdornment={
+                    <ScheduleIcon sx={{ mr: 1, color: 'text.secondary' }} />
+                  }
+                >
+                  <MenuItem value="">
+                    <em>Todos los turnos</em>
+                  </MenuItem>
+                  {turnos.map((t: any) => (
+                    <MenuItem key={t.id} value={t.id}>
+                      Turno {t.nombre}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+
+              <FormControl fullWidth>
+                <InputLabel>Tipo de Estudiante</InputLabel>
+                <Select
+                  value={tipoEstudiantePreliminar}
+                  onChange={(e) =>
+                    setTipoEstudiantePreliminar(
+                      e.target.value as 'todos' | 'regular' | 'hermano' | 'preinscripcion'
+                    )
+                  }
+                  disabled={isGenerating}
+                  label="Tipo de Estudiante"
+                  startAdornment={
+                    <FilterIcon sx={{ mr: 1, color: 'text.secondary' }} />
+                  }
+                >
+                  <MenuItem value="todos">Todos (Regulares, Hermanos y Preinscripción)</MenuItem>
+                  <MenuItem value="regular">Solo Regulares (Confirmados + Pendientes)</MenuItem>
+                  <MenuItem value="hermano">Solo Hermanos con Cupo Confirmado</MenuItem>
+                  <MenuItem value="preinscripcion">Solo Preinscripciones con Cupo</MenuItem>
+                </Select>
+              </FormControl>
             </>
           )}
 

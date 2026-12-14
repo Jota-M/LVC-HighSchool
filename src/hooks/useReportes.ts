@@ -10,6 +10,7 @@ import type {
   ReportePreInscripcionIndividualParams,
   ReportePreInscripcionListadoParams,
   ReportePreInscripcionEstadisticoParams,
+  ReportePreliminar2027Params,
 } from '@/types/reportesTypes';
 
 export const useReportes = () => {
@@ -205,6 +206,32 @@ export const useReportes = () => {
     },
   });
 
+  const reportePreliminar2027Mutation = useMutation({
+    mutationFn: (params: ReportePreliminar2027Params) =>
+      reportesService.descargarReportePreliminar2027(params),
+    onMutate: () => {
+      setIsGenerating(true);
+      enqueueSnackbar('Generando lista preliminar 2027...', {
+        variant: 'info',
+      });
+    },
+    onSuccess: (blob, variables) => {
+      const nombre = generarNombreArchivo(
+        'lista-preliminar-2027',
+        variables.formato || 'pdf'
+      );
+      descargarArchivo(blob, nombre);
+      enqueueSnackbar('Reporte descargado exitosamente', { variant: 'success' });
+      setIsGenerating(false);
+    },
+    onError: (error: Error) => {
+      enqueueSnackbar(error.message || 'Error al generar reporte', {
+        variant: 'error',
+      });
+      setIsGenerating(false);
+    },
+  });
+
   return {
     isGenerating,
 
@@ -219,6 +246,9 @@ export const useReportes = () => {
     generarReportePreInscripcionListado: reportePreInscripcionListadoMutation.mutate,
     generarReportePreInscripcionEstadistico:
       reportePreInscripcionEstadisticoMutation.mutate,
+
+    // Reporte Preliminar 2027
+    generarReportePreliminar2027: reportePreliminar2027Mutation.mutate,
   };
 };
 

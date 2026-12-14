@@ -6,6 +6,7 @@ import type {
   ReportePreInscripcionIndividualParams,
   ReportePreInscripcionListadoParams,
   ReportePreInscripcionEstadisticoParams,
+  ReportePreliminar2027Params,
 } from '@/types/reportesTypes';
 
 export const reportesService = {
@@ -110,6 +111,25 @@ export const reportesService = {
       params: {
         fecha_inicio: params.fecha_inicio,
         fecha_fin: params.fecha_fin,
+        formato: params.formato || 'pdf',
+      },
+      responseType: 'blob',
+    });
+    return response.data;
+  },
+
+  /**
+   * Descarga lista preliminar de estudiantes 2027
+   */
+  async descargarReportePreliminar2027(
+    params: ReportePreliminar2027Params
+  ): Promise<Blob> {
+    const response = await api.get('/reportes/preliminar-2027', {
+      params: {
+        grado_id: params.grado_id,
+        turno_id: params.turno_id,
+        tipo_estudiante: params.tipo_estudiante || 'todos',
+        anio_destino: params.anio_destino || 2027,
         formato: params.formato || 'pdf',
       },
       responseType: 'blob',

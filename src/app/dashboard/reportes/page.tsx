@@ -41,7 +41,8 @@ type TipoReporte =
   | 'estadistico_matricula' 
   | 'preinscripcion_listado' 
   | 'preinscripcion_estadistico'
-  | 'preinscripcion_entrevistas';
+  | 'preinscripcion_entrevistas'
+  | 'preliminar_2027';
 
 export const Reportes: React.FC = () => {
   const theme = useTheme();
@@ -91,6 +92,15 @@ export const Reportes: React.FC = () => {
   // 📝 REPORTES DE PRE-INSCRIPCIONES
   // ==========================================
   const reportesPreInscripcion = [
+    {
+      id: 'preliminar_2027',
+      titulo: 'Lista Preliminar 2027',
+      descripcion: 'Nómina proyectada de estudiantes para 2027: regulares (confirmados y pendientes, sin los que no continúan), hermanos confirmados y preinscripciones con cupo.',
+      icon: AssessmentIcon,
+      color: isDark ? '#10b981' : '#059669',
+      accion: () => handleOpenModal('preliminar_2027'),
+      badge: 'Gestión 2027',
+    },
     {
       id: 'preinscripcion_individual',
       titulo: 'Ficha de Pre-inscripción',
