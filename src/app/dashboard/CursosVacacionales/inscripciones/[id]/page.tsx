@@ -519,6 +519,18 @@ export const InscripcionDetalle: React.FC = () => {
                     </Typography>
                   </Box>
 
+                  {inscripcion.ci_tutor && (
+                    <Box>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+                        <Badge sx={{ fontSize: 18, color: 'text.secondary' }} />
+                        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                          C.I. DEL TUTOR
+                        </Typography>
+                      </Box>
+                      <Typography variant="body1">{inscripcion.ci_tutor}</Typography>
+                    </Box>
+                  )}
+
                   {inscripcion.parentesco_tutor && (
                     <Box>
                       <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
@@ -537,18 +549,6 @@ export const InscripcionDetalle: React.FC = () => {
                     </Box>
                     <Typography variant="body1">{inscripcion.telefono_tutor}</Typography>
                   </Box>
-
-                  {inscripcion.email_tutor && (
-                    <Box>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-                        <Email sx={{ fontSize: 18, color: 'text.secondary' }} />
-                        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                          EMAIL
-                        </Typography>
-                      </Box>
-                      <Typography variant="body1">{inscripcion.email_tutor}</Typography>
-                    </Box>
-                  )}
                 </Stack>
               </CardContent>
             </Card>

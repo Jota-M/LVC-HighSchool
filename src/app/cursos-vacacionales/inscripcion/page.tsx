@@ -277,8 +277,8 @@ function InscripcionContent() {
     telefono: "",
     email: "",
     nombre_tutor: "",
+    ci_tutor: "",
     telefono_tutor: "",
-    email_tutor: "",
     parentesco_tutor: "padre",
     monto_pagado: 0,
   });
@@ -405,8 +405,8 @@ function InscripcionContent() {
         telefono: formData.telefono || undefined,
         email: formData.email || undefined,
         nombre_tutor: formData.nombre_tutor,
+        ci_tutor: formData.ci_tutor || undefined,
         telefono_tutor: formData.telefono_tutor,
-        email_tutor: formData.email_tutor || undefined,
         parentesco_tutor: formData.parentesco_tutor || undefined,
         metodo_pago: "qr",
       });
@@ -1305,11 +1305,10 @@ function InscripcionContent() {
 
                           <Grid size={{ xs: 12, sm: 6 }}>
                             <TextField
-                              label="Correo del Tutor (opcional)"
-                              type="email"
+                              label="C.I. del Tutor (opcional)"
                               fullWidth
-                              value={formData.email_tutor}
-                              onChange={(e) => handleChange("email_tutor", e.target.value)}
+                              value={formData.ci_tutor}
+                              onChange={(e) => handleChange("ci_tutor", e.target.value)}
                               sx={textFieldStyle}
                             />
                           </Grid>

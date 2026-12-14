@@ -55,8 +55,8 @@ export default function EditarInscripcionModal({
     telefono: '',
     email: '',
     nombre_tutor: '',
+    ci_tutor: '',
     telefono_tutor: '',
-    email_tutor: '',
     parentesco_tutor: 'padre',
     observaciones: '',
   });
@@ -74,8 +74,8 @@ export default function EditarInscripcionModal({
         telefono: inscripcion.telefono || '',
         email: inscripcion.email || '',
         nombre_tutor: inscripcion.nombre_tutor || '',
+        ci_tutor: inscripcion.ci_tutor || '',
         telefono_tutor: inscripcion.telefono_tutor || '',
-        email_tutor: inscripcion.email_tutor || '',
         parentesco_tutor: inscripcion.parentesco_tutor || 'padre',
         observaciones: inscripcion.observaciones || '',
       });
@@ -138,8 +138,8 @@ export default function EditarInscripcionModal({
           telefono: formData.telefono || undefined,
           email: formData.email || undefined,
           nombre_tutor: formData.nombre_tutor,
+          ci_tutor: formData.ci_tutor || undefined,
           telefono_tutor: formData.telefono_tutor,
-          email_tutor: formData.email_tutor || undefined,
           parentesco_tutor: formData.parentesco_tutor || undefined,
           observaciones: formData.observaciones || undefined,
         }
@@ -532,10 +532,10 @@ export default function EditarInscripcionModal({
             <TextField
               label="C.I. del Tutor"
               fullWidth
-              value={formData.email_tutor}
-              onChange={(e) => handleChange('email_tutor', e.target.value)}
-              error={!!errors.email_tutor}
-              helperText={errors.email_tutor}
+              value={formData.ci_tutor}
+              onChange={(e) => handleChange('ci_tutor', e.target.value)}
+              error={!!errors.ci_tutor}
+              helperText={errors.ci_tutor}
               disabled={!puedeEditar || isUpdating}
               sx={textFieldStyle}
             />

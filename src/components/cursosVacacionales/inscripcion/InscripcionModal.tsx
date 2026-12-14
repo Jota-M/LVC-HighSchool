@@ -117,8 +117,8 @@ export default function InscripcionFormModal({
     
     // Tutor
     nombre_tutor: '',
+    ci_tutor: '',
     telefono_tutor: '',
-    email_tutor: '',
     parentesco_tutor: 'padre',
     
     // Pago
@@ -149,8 +149,8 @@ export default function InscripcionFormModal({
           telefono: '',
           email: '',
           nombre_tutor: '',
+          ci_tutor: '',
           telefono_tutor: '',
-          email_tutor: '',
           parentesco_tutor: 'padre',
           monto_pagado: 0,
           observaciones_pago: '',
@@ -290,8 +290,8 @@ export default function InscripcionFormModal({
         telefono: formData.telefono || undefined,
         email: formData.email || undefined,
         nombre_tutor: formData.nombre_tutor,
+        ci_tutor: formData.ci_tutor || undefined,
         telefono_tutor: formData.telefono_tutor,
-        email_tutor: formData.email_tutor || undefined,
         parentesco_tutor: formData.parentesco_tutor || undefined,
         monto_pagado: Number(formData.monto_pagado) || 0,
         metodo_pago: metodoPago,
@@ -1030,11 +1030,10 @@ export default function InscripcionFormModal({
 
                 <Grid size={{xs:12, sm:6}}>
                   <TextField
-                    label="Email del Tutor"
+                    label="C.I. del Tutor"
                     fullWidth
-                    type="email"
-                    value={formData.email_tutor}
-                    onChange={(e) => handleChange('email_tutor', e.target.value)}
+                    value={formData.ci_tutor}
+                    onChange={(e) => handleChange('ci_tutor', e.target.value)}
                     sx={textFieldStyle}
                   />
                 </Grid>

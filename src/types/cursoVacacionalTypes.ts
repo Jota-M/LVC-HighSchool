@@ -179,8 +179,8 @@ export interface InscripcionVacacional {
   email: string | null;
   
   nombre_tutor: string;
+  ci_tutor: string | null;
   telefono_tutor: string;
-  email_tutor: string | null;
   parentesco_tutor: string | null;
   
   monto_pagado: number;
@@ -236,8 +236,8 @@ export interface InscripcionVacacionalCreate {
   email?: string;
   
   nombre_tutor: string;
+  ci_tutor?: string;
   telefono_tutor: string;
-  email_tutor?: string;
   parentesco_tutor?: string;
   
   monto_pagado?: number;
@@ -256,8 +256,8 @@ export interface InscripcionVacacionalUpdate {
   telefono?: string;
   email?: string;
   nombre_tutor?: string;
+  ci_tutor?: string;
   telefono_tutor?: string;
-  email_tutor?: string;
   parentesco_tutor?: string;
   observaciones?: string;
 }
