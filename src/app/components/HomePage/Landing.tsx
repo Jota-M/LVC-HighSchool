@@ -66,8 +66,11 @@ function Landing() {
         position: "relative",
         width: "100%",
         minHeight: "100vh",
-        backgroundImage: "url('/Fondos/fondo.png')",
-        backgroundAttachment: "fixed",
+        backgroundImage: {
+          xs: "url('/Fondos/fondo-mobile.webp')",
+          md: "url('/Fondos/fondo.webp')",
+        },
+        backgroundAttachment: { xs: "scroll", md: "fixed" },
         backgroundSize: "cover",
         backgroundPosition: "center",
         overflow: "hidden",

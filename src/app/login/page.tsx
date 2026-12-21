@@ -105,7 +105,10 @@ export default function LoginPage() {
         justifyContent: 'center',
         position: 'relative',
         overflow: 'hidden',
-        backgroundImage: "url('/Fondos/fondo.png')",
+        backgroundImage: {
+          xs: "url('/Fondos/fondo-mobile.webp')",
+          md: "url('/Fondos/fondo.webp')",
+        },
         backgroundSize: 'cover',
         backgroundPosition: 'center',
         transition: 'background 0.5s ease',
