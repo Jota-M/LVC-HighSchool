@@ -1,6 +1,5 @@
 "use client";
 import React, { useEffect, useRef } from "react";
-import Navbar from "./components/HomePage/Navbar";
 import Nivels from "./components/HomePage/Niveles";
 import About from "./components/HomePage/About";
 import Contact from "./components/HomePage/Contacts";
@@ -8,7 +7,7 @@ import Footer from "./components/HomePage/Footer";
 import VerseSection from "./components/HomePage/Verse";
 import Landing from "./components/HomePage/Landing";
 // import FloatingPreinscripcionButton from "./components/HomePage/FloatingPreinscripcionButton";
-// import PromoModal, { usePromoModal } from "./components/HomePage/PromoModal";
+import GaleriaModal, { useGaleriaModal } from "./components/HomePage/GaleriaModal";
 
 const sectionStyle: React.CSSProperties = {
   opacity: 0,
@@ -18,6 +17,7 @@ const sectionStyle: React.CSSProperties = {
 
 function Page() {
   const sectionsRef = useRef<(HTMLDivElement | null)[]>([]);
+  const { open, fotos, loading, handleClose, handleOpen } = useGaleriaModal();
 
   useEffect(() => {
     // Parallax en el header
@@ -61,7 +61,7 @@ function Page() {
 
   return (
     <>
-      <Landing />
+      <Landing onOpenGaleria={handleOpen} />
 
       <div ref={setSectionRef(0)} style={sectionStyle}>
         <About />
@@ -75,7 +75,14 @@ function Page() {
         <Contact />
       </div>
 
-      <Footer />
+      <GaleriaModal
+        open={open}
+        onClose={handleClose}
+        fotos={fotos}
+        loading={loading}
+      />
+
+      <Footer onOpenGaleria={handleOpen} />
     </>
   );
 }

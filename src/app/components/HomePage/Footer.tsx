@@ -3,7 +3,11 @@ import React from 'react';
 import { Box, Grid, Typography, Link, IconButton, Divider, Container } from '@mui/material';
 import { Facebook, Instagram, YouTube, LocationOn, Phone, Email, AccessTime, Favorite, ArrowForward } from '@mui/icons-material';
 
-function Footer() {
+interface FooterProps {
+  onOpenGaleria?: () => void;
+}
+
+function Footer({ onOpenGaleria }: FooterProps) {
   return (
     <Box component="footer" sx={{ bgcolor: '#0f172a', color: 'white', pt: 10, pb: 4, position: 'relative', overflow: 'hidden' }}>
       {/* Decorative gradient overlay */}
@@ -78,27 +82,39 @@ function Footer() {
               <Box sx={{ position: 'absolute', bottom: -8, left: 0, width: 40, height: 3, bgcolor: '#38bdf8', borderRadius: 2 }} />
             </Typography>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-              {['Inicio', 'Nosotros', 'Niveles Educativos', 'Galería', 'Noticias', 'Contacto'].map((item) => (
-                <Link 
-                  key={item}
-                  href="#" 
-                  underline="none" 
-                  sx={{ 
-                    color: 'rgba(255,255,255,0.7)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 0.5,
-                    transition: 'all 0.3s',
-                    '&:hover': { 
-                      color: '#38bdf8',
-                      transform: 'translateX(4px)'
+              {['Inicio', 'Nosotros', 'Niveles Educativos', 'Galería', 'Noticias', 'Contacto'].map((item) => {
+                const isGaleria = item === 'Galería' && !!onOpenGaleria;
+                return (
+                  <Link
+                    key={item}
+                    href="#"
+                    onClick={
+                      isGaleria
+                        ? (e) => {
+                            e.preventDefault();
+                            onOpenGaleria?.();
+                          }
+                        : undefined
                     }
-                  }}
-                >
-                  <Box sx={{ width: 4, height: 4, bgcolor: 'currentColor', borderRadius: '50%' }} />
-                  {item}
-                </Link>
-              ))}
+                    underline="none"
+                    sx={{
+                      color: 'rgba(255,255,255,0.7)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 0.5,
+                      transition: 'all 0.3s',
+                      cursor: 'pointer',
+                      '&:hover': {
+                        color: '#38bdf8',
+                        transform: 'translateX(4px)'
+                      }
+                    }}
+                  >
+                    <Box sx={{ width: 4, height: 4, bgcolor: 'currentColor', borderRadius: '50%' }} />
+                    {item}
+                  </Link>
+                );
+              })}
             </Box>
           </Grid>
 

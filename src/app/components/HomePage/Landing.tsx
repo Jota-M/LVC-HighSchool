@@ -9,7 +9,11 @@ import {
 } from "@mui/material";
 import Navbar from "./Navbar";
 
-function Landing() {
+interface LandingProps {
+  onOpenGaleria?: () => void;
+}
+
+function Landing({ onOpenGaleria }: LandingProps) {
   const theme = useTheme();
   const isDark = theme.palette.mode === "dark";
 
@@ -92,7 +96,7 @@ function Landing() {
       }}
     >
       <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;600;700;800;900&family=Bebas+Neue&display=swap" rel="stylesheet"></link>
-      <Navbar />
+      <Navbar onOpenGaleria={onOpenGaleria} />
 
       <Box
         sx={{
