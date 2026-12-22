@@ -8,12 +8,15 @@ import {
     Typography,
     IconButton,
     Chip,
+    Button,
     alpha,
     useTheme,
     CircularProgress,
 } from '@mui/material';
 import ArrowBackIosNewRoundedIcon from '@mui/icons-material/ArrowBackIosNewRounded';
 import ArrowForwardIosRoundedIcon from '@mui/icons-material/ArrowForwardIosRounded';
+import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
+import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import CollectionsBookmarkRoundedIcon from '@mui/icons-material/CollectionsBookmarkRounded';
 import ViewCarouselRoundedIcon from '@mui/icons-material/ViewCarouselRounded';
 import type { FotoGaleria } from '@/types/galeriaTypes';
@@ -143,6 +146,27 @@ export const GaleriaCarouselPreview: React.FC<GaleriaCarouselPreviewProps> = ({
                     }}
                 />
 
+                {/* Etiqueta superior opcional */}
+                {currentFoto.etiqueta?.trim() && (
+                    <Chip
+                        label={currentFoto.etiqueta.trim()}
+                        size="small"
+                        sx={{
+                            position: 'absolute',
+                            top: 16,
+                            left: 16,
+                            zIndex: 3,
+                            bgcolor: alpha(brand, 0.92),
+                            color: isDark ? '#080d24' : '#ffffff',
+                            fontWeight: 800,
+                            fontSize: '0.7rem',
+                            letterSpacing: '0.06em',
+                            textTransform: 'uppercase',
+                            boxShadow: '0 4px 14px rgba(0,0,0,0.35)',
+                        }}
+                    />
+                )}
+
                 {/* Overlay degradado inferior */}
                 <Box
                     sx={{
@@ -169,26 +193,73 @@ export const GaleriaCarouselPreview: React.FC<GaleriaCarouselPreviewProps> = ({
                         {currentFoto.titulo}
                     </Typography>
 
-                    {currentFoto.fecha_inicio || currentFoto.fecha_fin ? (
+                    {currentFoto.descripcion?.trim() && (
                         <Typography
-                            variant="caption"
-                            sx={{ color: 'rgba(255,255,255,0.8)', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}
+                            variant="body2"
+                            sx={{
+                                color: 'rgba(255,255,255,0.88)',
+                                textShadow: '0 1px 4px rgba(0,0,0,0.6)',
+                                mb: 1.5,
+                                maxWidth: 640,
+                                display: '-webkit-box',
+                                WebkitLineClamp: 2,
+                                WebkitBoxOrient: 'vertical',
+                                overflow: 'hidden',
+                            }}
                         >
-                            Vigente:{' '}
-                            {currentFoto.fecha_inicio && currentFoto.fecha_fin
-                                ? `Del ${currentFoto.fecha_inicio} al ${currentFoto.fecha_fin}`
-                                : currentFoto.fecha_inicio
-                                    ? `Desde ${currentFoto.fecha_inicio}`
-                                    : `Hasta ${currentFoto.fecha_fin}`}
-                        </Typography>
-                    ) : (
-                        <Typography
-                            variant="caption"
-                            sx={{ color: 'rgba(255,255,255,0.8)', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}
-                        >
-                            Vigente de forma continua
+                            {currentFoto.descripcion}
                         </Typography>
                     )}
+
+                    <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.5 }}>
+                        {currentFoto.enlace_url?.trim() && (
+                            <Button
+                                size="small"
+                                variant="contained"
+                                endIcon={
+                                    /^https?:\/\//i.test(currentFoto.enlace_url.trim()) ? (
+                                        <OpenInNewRoundedIcon fontSize="small" />
+                                    ) : (
+                                        <ArrowForwardRoundedIcon fontSize="small" />
+                                    )
+                                }
+                                sx={{
+                                    borderRadius: '10px',
+                                    textTransform: 'none',
+                                    fontWeight: 700,
+                                    px: 2,
+                                    background: isDark
+                                        ? 'linear-gradient(135deg, #facc15 0%, #f59e0b 100%)'
+                                        : 'linear-gradient(135deg, #0288d1 0%, #01579b 100%)',
+                                    color: isDark ? '#080d24' : '#ffffff',
+                                    pointerEvents: 'none',
+                                }}
+                            >
+                                {currentFoto.texto_boton?.trim() || 'Más información'}
+                            </Button>
+                        )}
+
+                        {currentFoto.fecha_inicio || currentFoto.fecha_fin ? (
+                            <Typography
+                                variant="caption"
+                                sx={{ color: 'rgba(255,255,255,0.8)', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}
+                            >
+                                Vigente:{' '}
+                                {currentFoto.fecha_inicio && currentFoto.fecha_fin
+                                    ? `Del ${currentFoto.fecha_inicio} al ${currentFoto.fecha_fin}`
+                                    : currentFoto.fecha_inicio
+                                        ? `Desde ${currentFoto.fecha_inicio}`
+                                        : `Hasta ${currentFoto.fecha_fin}`}
+                            </Typography>
+                        ) : (
+                            <Typography
+                                variant="caption"
+                                sx={{ color: 'rgba(255,255,255,0.8)', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}
+                            >
+                                Vigente de forma continua
+                            </Typography>
+                        )}
+                    </Box>
                 </Box>
 
                 {/* Flechas de navegación */}

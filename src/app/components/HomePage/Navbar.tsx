@@ -7,11 +7,7 @@ import LightModeOutlinedIcon from "@mui/icons-material/LightModeOutlined";
 import DarkModeOutlinedIcon from "@mui/icons-material/DarkModeOutlined";
 import { ColorModeContext } from "../../dashboard/theme";
 
-interface NavbarProps {
-  onOpenGaleria?: () => void;
-}
-
-function Navbar({ onOpenGaleria }: NavbarProps) {
+function Navbar() {
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [activeSection, setActiveSection] = useState("Inicio");
@@ -163,36 +159,6 @@ function Navbar({ onOpenGaleria }: NavbarProps) {
               );
             })}
 
-            {onOpenGaleria && (
-              <button
-                type="button"
-                onClick={onOpenGaleria}
-                className={`relative group transition-all duration-500 text-md font-semibold cursor-pointer bg-transparent border-0 p-0 ${
-                  scrolled
-                    ? isDark
-                      ? "text-gray-200 hover:text-blue-400"
-                      : "text-gray-700 hover:text-blue-600"
-                    : "text-white hover:text-blue-300"
-                }`}
-                style={{
-                  textShadow: !scrolled ? "0 2px 10px rgba(0,0,0,0.3)" : "none",
-                  animation: `fadeInDown 0.6s ease-out ${menuItems.length * 0.1}s both`,
-                }}
-              >
-                Galería
-                <span
-                  className={`absolute -bottom-1 left-0 h-0.5 bg-gradient-to-r ${
-                    isDark
-                      ? "from-blue-400 via-purple-400 to-blue-400"
-                      : "from-blue-600 via-purple-600 to-blue-600"
-                  } w-0 group-hover:w-full transition-all duration-500`}
-                />
-                <span className="absolute -top-8 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 group-hover:-top-10 transition-all duration-500">
-                  <span className={`inline-block w-1 h-1 rounded-full ${isDark ? "bg-blue-400" : "bg-blue-600"}`} />
-                </span>
-              </button>
-            )}
-
             {/* Botón Login - solo desktop */}
             <a
               href="/login"
@@ -296,23 +262,6 @@ function Navbar({ onOpenGaleria }: NavbarProps) {
               </li>
             );
           })}
-
-          {onOpenGaleria && (
-            <li>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMobileMenu(false);
-                  onOpenGaleria();
-                }}
-                className={`transition-colors duration-300 cursor-pointer bg-transparent border-0 p-0 font-bold text-2xl ${
-                  isDark ? "hover:text-blue-400" : "hover:text-blue-600"
-                }`}
-              >
-                Galería
-              </button>
-            </li>
-          )}
 
           {/* Botón Admisiones mobile - simplificado */}
           <li className="mt-4">

@@ -7,7 +7,7 @@ import Footer from "./components/HomePage/Footer";
 import VerseSection from "./components/HomePage/Verse";
 import Landing from "./components/HomePage/Landing";
 // import FloatingPreinscripcionButton from "./components/HomePage/FloatingPreinscripcionButton";
-import GaleriaModal, { useGaleriaModal } from "./components/HomePage/GaleriaModal";
+import PromoModal, { usePromoModal } from "./components/HomePage/PromoModal";
 
 const sectionStyle: React.CSSProperties = {
   opacity: 0,
@@ -17,7 +17,7 @@ const sectionStyle: React.CSSProperties = {
 
 function Page() {
   const sectionsRef = useRef<(HTMLDivElement | null)[]>([]);
-  const { open, fotos, loading, handleClose, handleOpen } = useGaleriaModal();
+  const { open, fotos, handleClose } = usePromoModal();
 
   useEffect(() => {
     // Parallax en el header
@@ -61,7 +61,7 @@ function Page() {
 
   return (
     <>
-      <Landing onOpenGaleria={handleOpen} />
+      <Landing />
 
       <div ref={setSectionRef(0)} style={sectionStyle}>
         <About />
@@ -75,14 +75,9 @@ function Page() {
         <Contact />
       </div>
 
-      <GaleriaModal
-        open={open}
-        onClose={handleClose}
-        fotos={fotos}
-        loading={loading}
-      />
+      <PromoModal open={open} onClose={handleClose} fotos={fotos} />
 
-      <Footer onOpenGaleria={handleOpen} />
+      <Footer />
     </>
   );
 }

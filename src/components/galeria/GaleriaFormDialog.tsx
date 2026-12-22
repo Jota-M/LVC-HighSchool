@@ -47,6 +47,10 @@ export const GaleriaFormDialog: React.FC<GaleriaFormDialogProps> = ({
     const isEditing = Boolean(foto);
 
     const [titulo, setTitulo] = useState('');
+    const [etiqueta, setEtiqueta] = useState('');
+    const [descripcion, setDescripcion] = useState('');
+    const [enlaceUrl, setEnlaceUrl] = useState('');
+    const [textoBoton, setTextoBoton] = useState('');
     const [orden, setOrden] = useState<number>(0);
     const [fechaInicio, setFechaInicio] = useState<string>('');
     const [fechaFin, setFechaFin] = useState<string>('');
@@ -60,6 +64,10 @@ export const GaleriaFormDialog: React.FC<GaleriaFormDialogProps> = ({
     useEffect(() => {
         if (foto) {
             setTitulo(foto.titulo || '');
+            setEtiqueta(foto.etiqueta || '');
+            setDescripcion(foto.descripcion || '');
+            setEnlaceUrl(foto.enlace_url || '');
+            setTextoBoton(foto.texto_boton || '');
             setOrden(foto.orden ?? 0);
             setFechaInicio(foto.fecha_inicio ? foto.fecha_inicio.substring(0, 10) : '');
             setFechaFin(foto.fecha_fin ? foto.fecha_fin.substring(0, 10) : '');
@@ -68,6 +76,10 @@ export const GaleriaFormDialog: React.FC<GaleriaFormDialogProps> = ({
             setSelectedFile(null);
         } else {
             setTitulo('');
+            setEtiqueta('');
+            setDescripcion('');
+            setEnlaceUrl('');
+            setTextoBoton('');
             setOrden(0);
             setFechaInicio('');
             setFechaFin('');
@@ -122,12 +134,26 @@ export const GaleriaFormDialog: React.FC<GaleriaFormDialogProps> = ({
             return;
         }
 
+        const enlaceLimpio = enlaceUrl.trim();
+        if (enlaceLimpio) {
+            const esRutaInterna = enlaceLimpio.startsWith('/') && !enlaceLimpio.startsWith('//');
+            const esUrlHttp = /^https?:\/\/.+/i.test(enlaceLimpio);
+            if (!esRutaInterna && !esUrlHttp) {
+                setErrorMsg('El enlace debe ser una ruta interna (ej. /cursos-vacacionales) o una URL http(s)://');
+                return;
+            }
+        }
+
         try {
             setSubmitting(true);
 
             if (isEditing) {
                 const payload: ActualizarFotoDTO = {
                     titulo: titulo.trim(),
+                    etiqueta: etiqueta.trim() || null,
+                    descripcion: descripcion.trim() || null,
+                    enlace_url: enlaceLimpio || null,
+                    texto_boton: textoBoton.trim() || null,
                     orden: Number(orden) || 0,
                     fecha_inicio: fechaInicio || null,
                     fecha_fin: fechaFin || null,
@@ -140,6 +166,10 @@ export const GaleriaFormDialog: React.FC<GaleriaFormDialogProps> = ({
             } else {
                 const payload: CrearFotoDTO = {
                     titulo: titulo.trim(),
+                    etiqueta: etiqueta.trim() || null,
+                    descripcion: descripcion.trim() || null,
+                    enlace_url: enlaceLimpio || null,
+                    texto_boton: textoBoton.trim() || null,
                     foto: selectedFile!,
                     orden: Number(orden) || 0,
                     fecha_inicio: fechaInicio || null,
@@ -326,8 +356,8 @@ export const GaleriaFormDialog: React.FC<GaleriaFormDialogProps> = ({
 
                         {/* Título */}
                         <TextField
-                            label="Título / Descripción corta"
-                            placeholder="Ej. Ceremonia de Graduación 2026"
+                            label="Título de la publicación"
+                            placeholder="Ej. Cursos Vacacionales 2026"
                             value={titulo}
                             onChange={(e) => setTitulo(e.target.value)}
                             fullWidth
@@ -338,6 +368,143 @@ export const GaleriaFormDialog: React.FC<GaleriaFormDialogProps> = ({
                                 inputLabel: { shrink: true }
                             }}
                         />
+
+                        {/* Etiqueta / Categoría */}
+                        <Box>
+                            <TextField
+                                label="Etiqueta / Categoría (Opcional)"
+                                placeholder="Ej. VACACIONALES, INSCRIPCIONES, EVENTO"
+                                value={etiqueta}
+                                onChange={(e) => setEtiqueta(e.target.value)}
+                                fullWidth
+                                size="small"
+                                variant="outlined"
+                                inputProps={{ maxLength: 40 }}
+                                helperText="Se muestra como badge superior en el modal principal"
+                                slotProps={{
+                                    inputLabel: { shrink: true }
+                                }}
+                            />
+                            <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
+                                {['INSCRIPCIONES', 'VACACIONALES', 'EVENTO', 'COMUNICADO', 'NUEVO'].map((sugerencia) => (
+                                    <Box
+                                        key={sugerencia}
+                                        component="button"
+                                        type="button"
+                                        onClick={() => setEtiqueta(sugerencia)}
+                                        sx={{
+                                            px: 1.25,
+                                            py: 0.35,
+                                            borderRadius: '999px',
+                                            fontSize: '0.7rem',
+                                            fontWeight: 700,
+                                            cursor: 'pointer',
+                                            border: `1px solid ${alpha(brand, etiqueta === sugerencia ? 0.9 : 0.35)}`,
+                                            bgcolor: etiqueta === sugerencia ? alpha(brand, 0.2) : 'transparent',
+                                            color: etiqueta === sugerencia ? brand : 'text.secondary',
+                                            transition: 'all 0.2s ease',
+                                            '&:hover': {
+                                                borderColor: brand,
+                                                color: brand,
+                                                bgcolor: alpha(brand, 0.1),
+                                            },
+                                        }}
+                                    >
+                                        {sugerencia}
+                                    </Box>
+                                ))}
+                            </Stack>
+                        </Box>
+
+                        {/* Descripción breve */}
+                        <TextField
+                            label="Descripción breve (Opcional)"
+                            placeholder="Ej. Horarios flexibles en Matemáticas, Física e Inglés. Cupos limitados."
+                            value={descripcion}
+                            onChange={(e) => setDescripcion(e.target.value)}
+                            fullWidth
+                            multiline
+                            rows={2}
+                            size="small"
+                            variant="outlined"
+                            inputProps={{ maxLength: 300 }}
+                            helperText={`${descripcion.length}/300 caracteres`}
+                            slotProps={{
+                                inputLabel: { shrink: true }
+                            }}
+                        />
+
+                        {/* Enlace al hacer clic y texto del botón */}
+                        <Box>
+                            <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
+                                Acción al hacer clic (Opcional)
+                            </Typography>
+                            <Stack spacing={1.5}>
+                                <TextField
+                                    label="Enlace de destino"
+                                    placeholder="Ej. /cursos-vacacionales o https://..."
+                                    value={enlaceUrl}
+                                    onChange={(e) => setEnlaceUrl(e.target.value)}
+                                    fullWidth
+                                    size="small"
+                                    variant="outlined"
+                                    helperText="Usa una ruta interna (/) o una URL completa (https://)"
+                                    slotProps={{
+                                        inputLabel: { shrink: true }
+                                    }}
+                                />
+
+                                <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
+                                    {[
+                                        { label: 'Cursos Vacacionales', url: '/cursos-vacacionales' },
+                                        { label: 'Preinscripción', url: '/PreInscripcion' },
+                                        { label: 'Reserva Cupo', url: '/reserva-cupo' },
+                                        { label: 'Malla Curricular', url: '/mallacurricular' },
+                                    ].map((ruta) => (
+                                        <Box
+                                            key={ruta.url}
+                                            component="button"
+                                            type="button"
+                                            onClick={() => setEnlaceUrl(ruta.url)}
+                                            sx={{
+                                                px: 1.25,
+                                                py: 0.35,
+                                                borderRadius: '8px',
+                                                fontSize: '0.7rem',
+                                                fontWeight: 600,
+                                                cursor: 'pointer',
+                                                border: `1px solid ${alpha(brand, enlaceUrl === ruta.url ? 0.9 : 0.3)}`,
+                                                bgcolor: enlaceUrl === ruta.url ? alpha(brand, 0.16) : 'transparent',
+                                                color: enlaceUrl === ruta.url ? brand : 'text.secondary',
+                                                transition: 'all 0.2s ease',
+                                                '&:hover': {
+                                                    borderColor: brand,
+                                                    color: brand,
+                                                    bgcolor: alpha(brand, 0.08),
+                                                },
+                                            }}
+                                        >
+                                            {ruta.label}
+                                        </Box>
+                                    ))}
+                                </Stack>
+
+                                <TextField
+                                    label="Texto del botón (Opcional)"
+                                    placeholder="Más información"
+                                    value={textoBoton}
+                                    onChange={(e) => setTextoBoton(e.target.value)}
+                                    fullWidth
+                                    size="small"
+                                    variant="outlined"
+                                    inputProps={{ maxLength: 60 }}
+                                    helperText="Si se deja vacío y hay enlace, se mostrará 'Más información'"
+                                    slotProps={{
+                                        inputLabel: { shrink: true }
+                                    }}
+                                />
+                            </Stack>
+                        </Box>
 
                         {/* Orden y Switch de Activo */}
                         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="center">

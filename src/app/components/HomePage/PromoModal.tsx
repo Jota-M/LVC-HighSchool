@@ -1,96 +1,134 @@
 "use client";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import { useRouter } from "next/navigation";
 import {
   Dialog,
   Box,
   Typography,
   IconButton,
   Button,
-  useTheme,
-  alpha,
-  Fade,
+  Chip,
   Backdrop,
+  Fade,
+  alpha,
+  useTheme,
 } from "@mui/material";
-import {
-  Close,
-  School,
-  HowToReg,
-  ArrowForward,
-  ChevronLeft,
-  ChevronRight,
-} from "@mui/icons-material";
-import { keyframes } from "@mui/system";
-import { useRouter } from "next/navigation";
+import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
+import ArrowBackIosNewRoundedIcon from "@mui/icons-material/ArrowBackIosNewRounded";
+import ArrowForwardIosRoundedIcon from "@mui/icons-material/ArrowForwardIosRounded";
+import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
+import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
+import galeriaService from "@/services/galeriaService";
+import type { FotoGaleria } from "@/types/galeriaTypes";
 
-const fadeIn = keyframes`
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: translateY(0); }
-`;
+const AUTO_ADVANCE_MS = 4500;
+const SWIPE_THRESHOLD_PX = 40;
 
 interface PromoModalProps {
   open: boolean;
   onClose: () => void;
+  fotos: FotoGaleria[];
 }
 
-export default function PromoModal({ open, onClose }: PromoModalProps) {
+function isValidEnlaceUrl(url?: string | null): url is string {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  return (
+    (trimmed.startsWith("/") && !trimmed.startsWith("//")) ||
+    /^https?:\/\/.+/i.test(trimmed)
+  );
+}
+
+export default function PromoModal({ open, onClose, fotos }: PromoModalProps) {
   const theme = useTheme();
-  const isDark = theme.palette.mode === "dark";
   const router = useRouter();
-  const [currentSlide, setCurrentSlide] = useState(0);
-  const [isMobile, setIsMobile] = useState(false);
+  const isDark = theme.palette.mode === "dark";
+  const brand = isDark ? "#facc15" : "#0288d1";
+
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [isHovered, setIsHovered] = useState(false);
+  const touchStartX = useRef<number | null>(null);
+
+  const safeIndex = fotos.length > 0 ? currentIndex % fotos.length : 0;
+  const currentFoto = fotos[safeIndex];
+
+  const handleNext = useCallback(() => {
+    if (fotos.length <= 1) return;
+    setCurrentIndex((prev) => (prev + 1) % fotos.length);
+  }, [fotos.length]);
+
+  const handlePrev = useCallback(() => {
+    if (fotos.length <= 1) return;
+    setCurrentIndex((prev) => (prev - 1 + fotos.length) % fotos.length);
+  }, [fotos.length]);
 
   useEffect(() => {
-    const checkMobile = () => {
-      setIsMobile(window.innerWidth < 768);
+    if (currentIndex >= fotos.length) {
+      setCurrentIndex(0);
+    }
+  }, [fotos.length, currentIndex]);
+
+  useEffect(() => {
+    if (!open || fotos.length <= 1 || isHovered) return;
+    const interval = setInterval(() => {
+      setCurrentIndex((prev) => (prev + 1) % fotos.length);
+    }, AUTO_ADVANCE_MS);
+    return () => clearInterval(interval);
+  }, [open, fotos.length, isHovered]);
+
+  useEffect(() => {
+    if (!open || fotos.length <= 1) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        handleNext();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        handlePrev();
+      }
     };
-    checkMobile();
-    window.addEventListener("resize", checkMobile);
-    return () => window.removeEventListener("resize", checkMobile);
-  }, []);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open, fotos.length, handleNext, handlePrev]);
 
-  const slides = [
-    {
-      id: 1,
-      title: "Cursos Vacacionales 2026",
-      subtitle: "Aprovecha tus vacaciones",
-      description: "Cursos Vacacionales de nivelación en Matemáticas, Física, Inglés y más. Horarios flexibles con profesores expertos.",
-      image: "https://img.freepik.com/fotos-premium/nino-feliz-nina-haciendo-deberes-escritorio_474601-8172.jpg?semt=ais_hybrid&w=740&q=80",
-      icon: School,
-      color: "#3b82f6",
-      gradient: "linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)",
-      path: "/cursos-vacacionales",
-      features: ["Horarios flexibles", "Profesores expertos", "Cupos limitados"],
-      badge: "POPULAR",
-    },
-    {
-      id: 2,
-      title: "Preinscripciones Abiertas",
-      subtitle: "Gestión 2026",
-      description: "Asegura tu cupo para la próxima gestión. Proceso 100% en línea, rápido y seguro. No pierdas esta oportunidad.",
-      image: "/Nivels/Primary.jpg",
-      icon: HowToReg,
-      color: "#10b981",
-      gradient: "linear-gradient(135deg, #10b981 0%, #059669 100%)",
-      path: "/PreInscripcion",
-      features: ["100% en línea", "Proceso rápido", "Confirmación inmediata"],
-      badge: "NUEVO",
-    },
-  ];
-
-  const currentSlideData = slides[currentSlide];
-  const Icon = currentSlideData.icon;
-
-  const handleNext = () => {
-    setCurrentSlide((prev) => (prev + 1) % slides.length);
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartX.current = e.touches[0]?.clientX ?? null;
   };
 
-  const handlePrev = () => {
-    setCurrentSlide((prev) => (prev - 1 + slides.length) % slides.length);
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartX.current === null || fotos.length <= 1) return;
+    const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+    const delta = endX - touchStartX.current;
+    touchStartX.current = null;
+    if (Math.abs(delta) < SWIPE_THRESHOLD_PX) return;
+    if (delta < 0) {
+      handleNext();
+    } else {
+      handlePrev();
+    }
   };
 
-  const handleCTA = () => {
-    router.push(currentSlideData.path);
-    onClose();
+  if (fotos.length === 0 || !currentFoto) {
+    return null;
+  }
+
+  const enlaceValido = isValidEnlaceUrl(currentFoto.enlace_url)
+    ? currentFoto.enlace_url.trim()
+    : null;
+  const esExterno = Boolean(enlaceValido && /^https?:\/\//i.test(enlaceValido));
+  const etiqueta = currentFoto.etiqueta?.trim() || null;
+  const descripcion = currentFoto.descripcion?.trim() || null;
+  const textoBoton = currentFoto.texto_boton?.trim() || "Más información";
+
+  const handleNavigate = (url: string) => {
+    if (url.startsWith("/") && !url.startsWith("//")) {
+      router.push(url);
+      onClose();
+    } else if (/^https?:\/\//i.test(url)) {
+      window.open(url, "_blank", "noopener,noreferrer");
+      onClose();
+    }
   };
 
   return (
@@ -99,367 +137,397 @@ export default function PromoModal({ open, onClose }: PromoModalProps) {
       onClose={onClose}
       maxWidth="md"
       fullWidth
-      slots={{ backdrop: Backdrop }}
+      slots={{ backdrop: Backdrop, transition: Fade }}
       slotProps={{
         backdrop: {
           sx: {
-            backgroundColor: "rgba(0, 0, 0, 0.8)",
-            backdropFilter: "blur(4px)",
+            backgroundColor: "rgba(0, 0, 0, 0.78)",
+            backdropFilter: "blur(6px)",
+          },
+        },
+        transition: { timeout: 350 },
+        paper: {
+          sx: {
+            background: "transparent",
+            boxShadow: "none",
+            overflow: "visible",
+            margin: { xs: 1.5, sm: 2 },
+            maxHeight: "92vh",
           },
         },
       }}
-      PaperProps={{
-        sx: {
-          borderRadius: { xs: 0, sm: 3 },
-          overflow: "hidden",
-          background: "transparent",
-          boxShadow: "none",
-          maxHeight: { xs: "100vh", sm: "90vh" },
-          margin: { xs: 0, sm: 2 },
-        },
-      }}
-      TransitionComponent={Fade}
-      TransitionProps={{ timeout: 400 } as any}
     >
       <Box
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        onClick={enlaceValido ? () => handleNavigate(enlaceValido) : undefined}
         sx={{
           position: "relative",
-          background: isDark ? "#1a1a2e" : "#ffffff",
-          maxHeight: { xs: "100vh", sm: "90vh" },
-          height: { xs: "100vh", sm: "auto" },
-          display: "flex",
-          flexDirection: { xs: "column", md: "row" },
-          overflowY: { xs: "auto", md: "hidden" },
+          width: "100%",
+          paddingTop: { xs: "75%", sm: "56.25%" },
+          borderRadius: "24px",
+          overflow: "hidden",
+          bgcolor: "#000",
+          border: `1px solid ${alpha(brand, isDark ? 0.3 : 0.25)}`,
+          boxShadow: "0 25px 60px rgba(0, 0, 0, 0.55)",
+          userSelect: "none",
+          cursor: enlaceValido ? "pointer" : "default",
         }}
       >
-        {/* Botón cerrar */}
-        <IconButton
-          onClick={onClose}
+        {/* Imagen principal del anuncio */}
+        <Box
+          component="img"
+          key={currentFoto.id}
+          src={currentFoto.imagen_url}
+          alt={currentFoto.titulo}
           sx={{
             position: "absolute",
-            top: { xs: 16, sm: 20 },
-            right: { xs: 16, sm: 20 },
-            zIndex: 10,
-            width: 40,
-            height: 40,
-            background: alpha("#000", 0.4),
-            backdropFilter: "blur(10px)",
-            color: "#fff",
-            transition: "all 0.3s ease",
-            "&:hover": {
-              background: alpha("#000", 0.6),
-              transform: isMobile ? "none" : "rotate(90deg)",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            display: "block",
+            animation: "fadeCarousel 0.6s ease-in-out",
+            "@keyframes fadeCarousel": {
+              from: { opacity: 0.4 },
+              to: { opacity: 1 },
             },
           }}
-        >
-          <Close />
-        </IconButton>
+        />
 
-        {/* Imagen - Lado izquierdo */}
+        {/* Overlay degradado superior */}
         <Box
           sx={{
-            position: "relative",
-            width: { xs: "100%", md: "45%" },
-            height: { xs: "40vh", md: "auto" },
-            minHeight: { xs: "40vh", md: "600px" },
-            maxHeight: { xs: "40vh", md: "none" },
-            flexShrink: 0,
-            overflow: "hidden",
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            p: { xs: 2, sm: 2.5 },
+            pb: { xs: 5, sm: 6 },
+            background: "linear-gradient(180deg, rgba(0,0,0,0.6) 0%, transparent 100%)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 1,
+            zIndex: 3,
+            pointerEvents: "none",
           }}
         >
-          {/* Badge */}
+          {/* Etiqueta propia del anuncio + contador */}
           <Box
             sx={{
-              position: "absolute",
-              top: 20,
-              left: 20,
-              zIndex: 2,
-              px: 2.5,
-              py: 1,
-              borderRadius: 2,
-              background: currentSlideData.gradient,
-              color: "#fff",
-              fontSize: "0.75rem",
-              fontWeight: 700,
-              letterSpacing: "1px",
-              boxShadow: `0 4px 15px ${alpha(currentSlideData.color, 0.4)}`,
-            }}
-          >
-            {currentSlideData.badge}
-          </Box>
-
-          {/* Imagen de fondo */}
-          <Box
-            component="img"
-            src={currentSlideData.image}
-            alt={currentSlideData.title}
-            sx={{
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-              transition: "transform 0.5s ease",
-            }}
-          />
-
-          {/* Overlay gradiente */}
-          <Box
-            sx={{
-              position: "absolute",
-              bottom: 0,
-              left: 0,
-              right: 0,
-              height: "50%",
-              background: `linear-gradient(to top, ${alpha("#000", 0.8)}, transparent)`,
-            }}
-          />
-
-          {/* Indicadores de slides */}
-          <Box
-            sx={{
-              position: "absolute",
-              bottom: 20,
-              left: "50%",
-              transform: "translateX(-50%)",
               display: "flex",
+              alignItems: "center",
               gap: 1,
-              zIndex: 2,
+              flexWrap: "wrap",
+              pointerEvents: "auto",
             }}
           >
-            {slides.map((_, index) => (
-              <Box
-                key={index}
-                onClick={() => setCurrentSlide(index)}
+            {etiqueta && (
+              <Chip
+                label={etiqueta}
+                size="small"
                 sx={{
-                  width: currentSlide === index ? 24 : 8,
-                  height: 8,
-                  borderRadius: 4,
-                  background: currentSlide === index ? "#fff" : alpha("#fff", 0.4),
-                  cursor: "pointer",
-                  transition: "all 0.3s ease",
+                  bgcolor: alpha(brand, 0.92),
+                  color: isDark ? "#080d24" : "#ffffff",
+                  fontWeight: 800,
+                  fontSize: { xs: "0.7rem", sm: "0.75rem" },
+                  letterSpacing: "0.06em",
+                  textTransform: "uppercase",
+                  height: 28,
+                  boxShadow: "0 4px 14px rgba(0,0,0,0.35)",
                 }}
               />
-            ))}
-          </Box>
-        </Box>
+            )}
 
-        {/* Contenido - Lado derecho */}
-        <Box
-          sx={{
-            width: { xs: "100%", md: "55%" },
-            p: { xs: 3, sm: 4, md: 5 },
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: { xs: "flex-start", md: "center" },
-            position: "relative",
-            overflowY: { xs: "visible", md: "auto" },
-            flexGrow: 1,
-            minHeight: { xs: "auto", md: 0 },
-          }}
-        >
-          <Box
-            key={currentSlide}
+            {fotos.length > 1 && (
+              <Chip
+                label={`${safeIndex + 1} / ${fotos.length}`}
+                size="small"
+                sx={{
+                  bgcolor: "rgba(0,0,0,0.52)",
+                  color: "#fff",
+                  border: "1px solid rgba(255,255,255,0.2)",
+                  backdropFilter: "blur(10px)",
+                  fontWeight: 700,
+                  fontSize: "0.72rem",
+                  height: 28,
+                }}
+              />
+            )}
+          </Box>
+
+          {/* Botón cerrar */}
+          <IconButton
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
+            aria-label="Cerrar anuncio"
             sx={{
-              animation: `${fadeIn} 0.5s ease-out`,
+              pointerEvents: "auto",
+              width: 40,
+              height: 40,
+              flexShrink: 0,
+              bgcolor: "rgba(0,0,0,0.52)",
+              backdropFilter: "blur(10px)",
+              color: "#fff",
+              border: "1px solid rgba(255,255,255,0.18)",
+              transition: "all 0.3s ease",
+              "&:hover": {
+                bgcolor: "rgba(0,0,0,0.82)",
+                transform: "rotate(90deg)",
+              },
             }}
           >
-            {/* Icon y Título juntos en mobile */}
+            <CloseRoundedIcon fontSize="small" />
+          </IconButton>
+        </Box>
+
+        {/* Flechas de navegación */}
+        {fotos.length > 1 && (
+          <>
+            <IconButton
+              onClick={(e) => {
+                e.stopPropagation();
+                handlePrev();
+              }}
+              aria-label="Anuncio anterior"
+              sx={{
+                position: "absolute",
+                left: { xs: 10, sm: 16 },
+                top: "50%",
+                transform: "translateY(-50%)",
+                zIndex: 3,
+                bgcolor: "rgba(0,0,0,0.5)",
+                color: "#fff",
+                backdropFilter: "blur(8px)",
+                border: "1px solid rgba(255,255,255,0.15)",
+                transition: "all 0.25s ease",
+                "&:hover": {
+                  bgcolor: brand,
+                  color: isDark ? "#080d24" : "#ffffff",
+                  borderColor: brand,
+                },
+              }}
+            >
+              <ArrowBackIosNewRoundedIcon fontSize="small" />
+            </IconButton>
+
+            <IconButton
+              onClick={(e) => {
+                e.stopPropagation();
+                handleNext();
+              }}
+              aria-label="Anuncio siguiente"
+              sx={{
+                position: "absolute",
+                right: { xs: 10, sm: 16 },
+                top: "50%",
+                transform: "translateY(-50%)",
+                zIndex: 3,
+                bgcolor: "rgba(0,0,0,0.5)",
+                color: "#fff",
+                backdropFilter: "blur(8px)",
+                border: "1px solid rgba(255,255,255,0.15)",
+                transition: "all 0.25s ease",
+                "&:hover": {
+                  bgcolor: brand,
+                  color: isDark ? "#080d24" : "#ffffff",
+                  borderColor: brand,
+                },
+              }}
+            >
+              <ArrowForwardIosRoundedIcon fontSize="small" />
+            </IconButton>
+          </>
+        )}
+
+        {/* Overlay degradado inferior */}
+        <Box
+          sx={{
+            position: "absolute",
+            bottom: 0,
+            left: 0,
+            right: 0,
+            p: { xs: 2.5, sm: 4 },
+            pt: { xs: 7, sm: 10 },
+            background:
+              "linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.5) 45%, rgba(0,0,0,0.9) 100%)",
+            color: "#fff",
+            zIndex: 2,
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "flex-end",
+            flexWrap: "wrap",
+            gap: 2,
+          }}
+        >
+          <Box sx={{ minWidth: 0, flex: "1 1 240px" }}>
+            <Typography
+              variant="h5"
+              fontWeight={800}
+              sx={{
+                fontSize: { xs: "1.15rem", sm: "1.65rem" },
+                color: "#fff",
+                textShadow: "0 2px 8px rgba(0,0,0,0.6)",
+                lineHeight: 1.25,
+                mb: descripcion || enlaceValido ? 0.75 : 0,
+              }}
+            >
+              {currentFoto.titulo}
+            </Typography>
+
+            {descripcion && (
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "rgba(255,255,255,0.88)",
+                  textShadow: "0 1px 4px rgba(0,0,0,0.6)",
+                  fontSize: { xs: "0.82rem", sm: "0.92rem" },
+                  lineHeight: 1.45,
+                  mb: enlaceValido ? 1.5 : 0,
+                  maxWidth: 560,
+                  display: "-webkit-box",
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: "vertical",
+                  overflow: "hidden",
+                }}
+              >
+                {descripcion}
+              </Typography>
+            )}
+
+            {enlaceValido && (
+              <Button
+                variant="contained"
+                size="medium"
+                endIcon={
+                  esExterno ? (
+                    <OpenInNewRoundedIcon fontSize="small" />
+                  ) : (
+                    <ArrowForwardRoundedIcon fontSize="small" />
+                  )
+                }
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleNavigate(enlaceValido);
+                }}
+                sx={{
+                  borderRadius: "12px",
+                  textTransform: "none",
+                  fontWeight: 800,
+                  px: { xs: 2.25, sm: 3 },
+                  py: { xs: 0.85, sm: 1.05 },
+                  fontSize: { xs: "0.85rem", sm: "0.92rem" },
+                  background: isDark
+                    ? "linear-gradient(135deg, #facc15 0%, #f59e0b 100%)"
+                    : "linear-gradient(135deg, #0288d1 0%, #01579b 100%)",
+                  color: isDark ? "#080d24" : "#ffffff",
+                  boxShadow: `0 8px 22px ${alpha(brand, 0.35)}`,
+                  transition: "all 0.25s ease",
+                  "&:hover": {
+                    transform: "translateY(-2px)",
+                    boxShadow: `0 12px 28px ${alpha(brand, 0.45)}`,
+                  },
+                }}
+              >
+                {textoBoton}
+              </Button>
+            )}
+          </Box>
+
+          {/* Indicadores de píldora */}
+          {fotos.length > 1 && (
             <Box
               sx={{
                 display: "flex",
                 alignItems: "center",
-                gap: 2,
-                mb: 2,
+                gap: 0.85,
+                pb: 0.5,
+                zIndex: 3,
               }}
             >
-              {/* Icon */}
-              <Box
-                sx={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  width: { xs: 48, sm: 56, md: 64 },
-                  height: { xs: 48, sm: 56, md: 64 },
-                  borderRadius: 3,
-                  background: currentSlideData.gradient,
-                  flexShrink: 0,
-                  boxShadow: `0 8px 24px ${alpha(currentSlideData.color, 0.3)}`,
-                }}
-              >
-                <Icon sx={{ color: "#fff", fontSize: { xs: 24, sm: 28, md: 32 } }} />
-              </Box>
-
-              {/* Título */}
-              <Typography
-                variant="h4"
-                sx={{
-                  fontWeight: 800,
-                  color: isDark ? "#fff" : "#1a1a2e",
-                  fontSize: { xs: "1.25rem", sm: "1.5rem", md: "2rem" },
-                  letterSpacing: "-0.02em",
-                  lineHeight: 1.2,
-                }}
-              >
-                {currentSlideData.title}
-              </Typography>
-            </Box>
-
-            {/* Subtítulo */}
-            <Typography
-              variant="h6"
-              sx={{
-                fontWeight: 600,
-                mb: 2,
-                color: currentSlideData.color,
-                fontSize: { xs: "1rem", sm: "1.1rem" },
-              }}
-            >
-              {currentSlideData.subtitle}
-            </Typography>
-
-            {/* Descripción */}
-            <Typography
-              variant="body1"
-              sx={{
-                mb: 3,
-                color: isDark ? alpha("#fff", 0.8) : alpha("#000", 0.7),
-                lineHeight: 1.7,
-                fontSize: { xs: "0.95rem", sm: "1rem" },
-              }}
-            >
-              {currentSlideData.description}
-            </Typography>
-
-            {/* Features */}
-            <Box sx={{ mb: 4 }}>
-              {currentSlideData.features.map((feature, index) => (
+              {fotos.map((foto, idx) => (
                 <Box
-                  key={index}
-                  sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 2,
-                    mb: 1.5,
+                  key={foto.id}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setCurrentIndex(idx);
                   }}
-                >
-                  <Box
-                    sx={{
-                      width: 6,
-                      height: 6,
-                      borderRadius: "50%",
-                      background: currentSlideData.gradient,
-                    }}
-                  />
-                  <Typography
-                    variant="body2"
-                    sx={{
-                      color: isDark ? alpha("#fff", 0.9) : alpha("#000", 0.8),
-                      fontSize: { xs: "0.9rem", sm: "0.95rem" },
-                    }}
-                  >
-                    {feature}
-                  </Typography>
-                </Box>
+                  role="button"
+                  aria-label={`Ver ${foto.titulo}`}
+                  sx={{
+                    width: idx === safeIndex ? 26 : 8,
+                    height: 8,
+                    borderRadius: 4,
+                    bgcolor: idx === safeIndex ? brand : "rgba(255,255,255,0.5)",
+                    cursor: "pointer",
+                    transition: "all 0.3s ease",
+                    "&:hover": {
+                      bgcolor: idx === safeIndex ? brand : "rgba(255,255,255,0.85)",
+                    },
+                  }}
+                />
               ))}
             </Box>
-
-            {/* CTA Button */}
-            <Button
-              fullWidth
-              variant="contained"
-              size="large"
-              endIcon={<ArrowForward />}
-              onClick={handleCTA}
-              sx={{
-                background: currentSlideData.gradient,
-                color: "#fff",
-                py: { xs: 1.5, sm: 2 },
-                borderRadius: 2.5,
-                fontSize: { xs: "1rem", sm: "1.1rem" },
-                fontWeight: 700,
-                textTransform: "none",
-                boxShadow: `0 8px 24px ${alpha(currentSlideData.color, 0.3)}`,
-                transition: "all 0.3s ease",
-                "&:hover": {
-                  transform: isMobile ? "none" : "translateY(-2px)",
-                  boxShadow: `0 12px 32px ${alpha(currentSlideData.color, 0.4)}`,
-                },
-                "&:active": {
-                  transform: "scale(0.98)",
-                },
-              }}
-            >
-              Más información
-            </Button>
-
-            {/* Navegación entre slides - Solo visible si hay más de 1 slide */}
-            {slides.length > 1 && (
-              <Box
-                sx={{
-                  display: "flex",
-                  justifyContent: "center",
-                  gap: 2,
-                  mt: 3,
-                }}
-              >
-                <IconButton
-                  onClick={handlePrev}
-                  sx={{
-                    border: `2px solid ${isDark ? alpha("#fff", 0.2) : alpha("#000", 0.1)}`,
-                    color: isDark ? "#fff" : "#000",
-                    "&:hover": {
-                      background: alpha(currentSlideData.color, 0.1),
-                      borderColor: currentSlideData.color,
-                    },
-                  }}
-                >
-                  <ChevronLeft />
-                </IconButton>
-                <IconButton
-                  onClick={handleNext}
-                  sx={{
-                    border: `2px solid ${isDark ? alpha("#fff", 0.2) : alpha("#000", 0.1)}`,
-                    color: isDark ? "#fff" : "#000",
-                    "&:hover": {
-                      background: alpha(currentSlideData.color, 0.1),
-                      borderColor: currentSlideData.color,
-                    },
-                  }}
-                >
-                  <ChevronRight />
-                </IconButton>
-              </Box>
-            )}
-          </Box>
+          )}
         </Box>
       </Box>
     </Dialog>
   );
 }
 
-// Hook para controlar el modal
+// Hook para controlar el modal de publicaciones vigentes
 export function usePromoModal() {
   const [open, setOpen] = useState(false);
+  const [fotos, setFotos] = useState<FotoGaleria[]>([]);
 
   useEffect(() => {
-    const hasClosedModal = sessionStorage.getItem("promoModalClosed");
+    let cancelled = false;
 
-    if (!hasClosedModal) {
-      const timer = setTimeout(() => {
-        setOpen(true);
-      }, 2500);
+    const cargarVigentes = async () => {
+      try {
+        const res = await galeriaService.vigentes();
+        const lista = res?.data?.fotos ?? [];
+        if (cancelled) return;
 
-      return () => clearTimeout(timer);
-    }
+        setFotos(lista);
+
+        if (lista.length > 0) {
+          setOpen(true);
+        }
+      } catch (error) {
+        console.warn("[PromoModal] Error al cargar galería vigente:", error);
+        if (!cancelled) {
+          setFotos([]);
+        }
+      }
+    };
+
+    cargarVigentes();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     setOpen(false);
-    sessionStorage.setItem("promoModalClosed", "true");
-  };
+  }, []);
+
+  const handleOpen = useCallback(() => {
+    if (fotos.length > 0) {
+      setOpen(true);
+    }
+  }, [fotos.length]);
 
   return {
     open,
+    fotos,
     handleClose,
-    handleOpen: () => setOpen(true),
+    handleOpen,
   };
 }

@@ -3,6 +3,10 @@
 export interface FotoGaleria {
     id: number;
     titulo: string;
+    etiqueta?: string | null;
+    descripcion?: string | null;
+    enlace_url?: string | null;
+    texto_boton?: string | null;
     imagen_url: string;
     cloudinary_public_id?: string;
     orden: number;
@@ -54,6 +58,10 @@ export interface GaleriaDetailResponse {
 export interface CrearFotoDTO {
     titulo: string;
     foto: File;
+    etiqueta?: string | null;
+    descripcion?: string | null;
+    enlace_url?: string | null;
+    texto_boton?: string | null;
     orden?: number;
     fecha_inicio?: string | null;
     fecha_fin?: string | null;
@@ -62,6 +70,10 @@ export interface CrearFotoDTO {
 export interface ActualizarFotoDTO {
     titulo?: string;
     foto?: File;
+    etiqueta?: string | null;
+    descripcion?: string | null;
+    enlace_url?: string | null;
+    texto_boton?: string | null;
     orden?: number;
     fecha_inicio?: string | null;
     fecha_fin?: string | null;

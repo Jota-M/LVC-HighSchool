@@ -41,6 +41,18 @@ export const galeriaService = {
         const formData = new FormData();
         formData.append('foto', data.foto);
         formData.append('titulo', data.titulo);
+        if (data.etiqueta) {
+            formData.append('etiqueta', data.etiqueta);
+        }
+        if (data.descripcion) {
+            formData.append('descripcion', data.descripcion);
+        }
+        if (data.enlace_url) {
+            formData.append('enlace_url', data.enlace_url);
+        }
+        if (data.texto_boton) {
+            formData.append('texto_boton', data.texto_boton);
+        }
         if (data.orden !== undefined && data.orden !== null) {
             formData.append('orden', data.orden.toString());
         }
@@ -65,6 +77,18 @@ export const galeriaService = {
         }
         if (data.titulo !== undefined) {
             formData.append('titulo', data.titulo);
+        }
+        if (data.etiqueta !== undefined) {
+            formData.append('etiqueta', data.etiqueta || '');
+        }
+        if (data.descripcion !== undefined) {
+            formData.append('descripcion', data.descripcion || '');
+        }
+        if (data.enlace_url !== undefined) {
+            formData.append('enlace_url', data.enlace_url || '');
+        }
+        if (data.texto_boton !== undefined) {
+            formData.append('texto_boton', data.texto_boton || '');
         }
         if (data.orden !== undefined && data.orden !== null) {
             formData.append('orden', data.orden.toString());

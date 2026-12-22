@@ -21,6 +21,7 @@ import VisibilityRoundedIcon from '@mui/icons-material/VisibilityRounded';
 import CalendarTodayRoundedIcon from '@mui/icons-material/CalendarTodayRounded';
 import ReorderRoundedIcon from '@mui/icons-material/ReorderRounded';
 import PersonOutlineRoundedIcon from '@mui/icons-material/PersonOutlineRounded';
+import LinkRoundedIcon from '@mui/icons-material/LinkRounded';
 import type { FotoGaleria } from '@/types/galeriaTypes';
 
 interface GaleriaCardProps {
@@ -221,6 +222,23 @@ export const GaleriaCard: React.FC<GaleriaCardProps> = ({
             {/* Contenido de la Card */}
             <CardContent sx={{ p: 2.5, flexGrow: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                 <Box>
+                    {foto.etiqueta?.trim() && (
+                        <Chip
+                            label={foto.etiqueta.trim()}
+                            size="small"
+                            sx={{
+                                mb: 1,
+                                height: 22,
+                                fontSize: '0.68rem',
+                                fontWeight: 800,
+                                letterSpacing: '0.04em',
+                                textTransform: 'uppercase',
+                                bgcolor: alpha(brand, 0.14),
+                                color: brand,
+                            }}
+                        />
+                    )}
+
                     <Typography
                         variant="h6"
                         fontWeight={800}
@@ -236,6 +254,16 @@ export const GaleriaCard: React.FC<GaleriaCardProps> = ({
                     >
                         {foto.titulo}
                     </Typography>
+
+                    {/* Enlace configurado */}
+                    {foto.enlace_url?.trim() && (
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                            <LinkRoundedIcon sx={{ fontSize: 16, color: brand }} />
+                            <Typography variant="caption" sx={{ color: brand, fontWeight: 600 }} noWrap>
+                                {foto.enlace_url}
+                            </Typography>
+                        </Box>
+                    )}
 
                     {/* Fechas de vigencia */}
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>

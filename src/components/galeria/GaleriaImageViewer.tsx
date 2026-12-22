@@ -17,6 +17,7 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import CalendarTodayRoundedIcon from '@mui/icons-material/CalendarTodayRounded';
 import PersonOutlineRoundedIcon from '@mui/icons-material/PersonOutlineRounded';
 import ReorderRoundedIcon from '@mui/icons-material/ReorderRounded';
+import LinkRoundedIcon from '@mui/icons-material/LinkRounded';
 import type { FotoGaleria } from '@/types/galeriaTypes';
 
 interface GaleriaImageViewerProps {
@@ -95,6 +96,18 @@ export const GaleriaImageViewer: React.FC<GaleriaImageViewerProps> = ({
                             {foto.titulo}
                         </Typography>
                         <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ gap: 1 }}>
+                            {foto.etiqueta?.trim() && (
+                                <Chip
+                                    label={foto.etiqueta.trim()}
+                                    size="small"
+                                    sx={{
+                                        bgcolor: alpha(brand, 0.16),
+                                        color: brand,
+                                        fontWeight: 800,
+                                        textTransform: 'uppercase',
+                                    }}
+                                />
+                            )}
                             <Chip
                                 label={foto.activo ? 'Activo' : 'Inactivo'}
                                 size="small"
@@ -131,7 +144,23 @@ export const GaleriaImageViewer: React.FC<GaleriaImageViewerProps> = ({
                     </Box>
                 </Box>
 
+                {foto.descripcion?.trim() && (
+                    <Typography variant="body2" color="text.secondary" sx={{ mb: 2, lineHeight: 1.6 }}>
+                        {foto.descripcion}
+                    </Typography>
+                )}
+
                 <Stack spacing={1.5} sx={{ pt: 1, borderTop: `1px solid ${alpha(theme.palette.divider, 0.1)}` }}>
+                    {foto.enlace_url?.trim() && (
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <LinkRoundedIcon sx={{ fontSize: 18, color: brand }} />
+                            <Typography variant="body2" color="text.secondary" sx={{ wordBreak: 'break-all' }}>
+                                Enlace: <strong style={{ color: brand }}>{foto.enlace_url}</strong>
+                                {foto.texto_boton?.trim() ? ` · Botón: "${foto.texto_boton.trim()}"` : ''}
+                            </Typography>
+                        </Box>
+                    )}
+
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <CalendarTodayRoundedIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
                         <Typography variant="body2" color="text.secondary">
