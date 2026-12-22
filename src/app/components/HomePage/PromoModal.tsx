@@ -23,6 +23,8 @@ import type { FotoGaleria } from "@/types/galeriaTypes";
 
 const AUTO_ADVANCE_MS = 4500;
 const SWIPE_THRESHOLD_PX = 40;
+const FONT_DISPLAY = "'Montserrat', 'Roboto', system-ui, sans-serif";
+const FONT_BODY = "'Roboto', system-ui, sans-serif";
 
 interface PromoModalProps {
   open: boolean;
@@ -148,11 +150,16 @@ export default function PromoModal({ open, onClose, fotos }: PromoModalProps) {
         transition: { timeout: 350 },
         paper: {
           sx: {
-            background: "transparent",
-            boxShadow: "none",
-            overflow: "visible",
+            borderRadius: "24px",
+            overflow: "hidden",
+            maxWidth: 780,
+            bgcolor: isDark ? "#080d24" : "#ffffff",
+            border: `1px solid ${alpha(brand, isDark ? 0.28 : 0.18)}`,
+            boxShadow: "0 25px 60px rgba(0, 0, 0, 0.55)",
             margin: { xs: 1.5, sm: 2 },
             maxHeight: "92vh",
+            display: "flex",
+            flexDirection: "column",
           },
         },
       }}
@@ -160,106 +167,51 @@ export default function PromoModal({ open, onClose, fotos }: PromoModalProps) {
       <Box
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-        onClick={enlaceValido ? () => handleNavigate(enlaceValido) : undefined}
         sx={{
-          position: "relative",
-          width: "100%",
-          paddingTop: { xs: "75%", sm: "56.25%" },
-          borderRadius: "24px",
+          display: "flex",
+          flexDirection: "column",
+          maxHeight: "92vh",
           overflow: "hidden",
-          bgcolor: "#000",
-          border: `1px solid ${alpha(brand, isDark ? 0.3 : 0.25)}`,
-          boxShadow: "0 25px 60px rgba(0, 0, 0, 0.55)",
-          userSelect: "none",
-          cursor: enlaceValido ? "pointer" : "default",
         }}
       >
-        {/* Imagen principal del anuncio */}
+        {/* Bloque superior: Imagen completa al 100% sin recortes */}
         <Box
-          component="img"
-          key={currentFoto.id}
-          src={currentFoto.imagen_url}
-          alt={currentFoto.titulo}
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+          onClick={enlaceValido ? () => handleNavigate(enlaceValido) : undefined}
           sx={{
-            position: "absolute",
-            inset: 0,
+            position: "relative",
             width: "100%",
-            height: "100%",
-            objectFit: "cover",
-            display: "block",
-            animation: "fadeCarousel 0.6s ease-in-out",
-            "@keyframes fadeCarousel": {
-              from: { opacity: 0.4 },
-              to: { opacity: 1 },
-            },
-          }}
-        />
-
-        {/* Overlay degradado superior */}
-        <Box
-          sx={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            p: { xs: 2, sm: 2.5 },
-            pb: { xs: 5, sm: 6 },
-            background: "linear-gradient(180deg, rgba(0,0,0,0.6) 0%, transparent 100%)",
             display: "flex",
             alignItems: "center",
-            justifyContent: "space-between",
-            gap: 1,
-            zIndex: 3,
-            pointerEvents: "none",
+            justifyContent: "center",
+            bgcolor: isDark ? "#050a18" : "#f1f5f9",
+            overflow: "hidden",
+            flexShrink: 0,
+            userSelect: "none",
+            cursor: enlaceValido ? "pointer" : "default",
           }}
         >
-          {/* Etiqueta propia del anuncio + contador */}
           <Box
+            component="img"
+            key={currentFoto.id}
+            src={currentFoto.imagen_url}
+            alt={currentFoto.titulo}
             sx={{
-              display: "flex",
-              alignItems: "center",
-              gap: 1,
-              flexWrap: "wrap",
-              pointerEvents: "auto",
+              width: "100%",
+              height: "auto",
+              maxHeight: { xs: "50vh", sm: "62vh" },
+              objectFit: "contain",
+              display: "block",
+              animation: "fadeCarousel 0.5s ease-in-out",
+              "@keyframes fadeCarousel": {
+                from: { opacity: 0.4 },
+                to: { opacity: 1 },
+              },
             }}
-          >
-            {etiqueta && (
-              <Chip
-                label={etiqueta}
-                size="small"
-                sx={{
-                  bgcolor: alpha(brand, 0.92),
-                  color: isDark ? "#080d24" : "#ffffff",
-                  fontWeight: 800,
-                  fontSize: { xs: "0.7rem", sm: "0.75rem" },
-                  letterSpacing: "0.06em",
-                  textTransform: "uppercase",
-                  height: 28,
-                  boxShadow: "0 4px 14px rgba(0,0,0,0.35)",
-                }}
-              />
-            )}
+          />
 
-            {fotos.length > 1 && (
-              <Chip
-                label={`${safeIndex + 1} / ${fotos.length}`}
-                size="small"
-                sx={{
-                  bgcolor: "rgba(0,0,0,0.52)",
-                  color: "#fff",
-                  border: "1px solid rgba(255,255,255,0.2)",
-                  backdropFilter: "blur(10px)",
-                  fontWeight: 700,
-                  fontSize: "0.72rem",
-                  height: 28,
-                }}
-              />
-            )}
-          </Box>
-
-          {/* Botón cerrar */}
+          {/* Botón de cierre flotante */}
           <IconButton
             onClick={(e) => {
               e.stopPropagation();
@@ -267,211 +219,256 @@ export default function PromoModal({ open, onClose, fotos }: PromoModalProps) {
             }}
             aria-label="Cerrar anuncio"
             sx={{
-              pointerEvents: "auto",
+              position: "absolute",
+              top: { xs: 12, sm: 16 },
+              right: { xs: 12, sm: 16 },
+              zIndex: 3,
               width: 40,
               height: 40,
-              flexShrink: 0,
-              bgcolor: "rgba(0,0,0,0.52)",
+              bgcolor: "rgba(0,0,0,0.58)",
               backdropFilter: "blur(10px)",
               color: "#fff",
-              border: "1px solid rgba(255,255,255,0.18)",
-              transition: "all 0.3s ease",
+              border: "1px solid rgba(255,255,255,0.2)",
+              transition: "all 0.25s ease",
               "&:hover": {
-                bgcolor: "rgba(0,0,0,0.82)",
+                bgcolor: "rgba(0,0,0,0.85)",
                 transform: "rotate(90deg)",
               },
             }}
           >
             <CloseRoundedIcon fontSize="small" />
           </IconButton>
-        </Box>
 
-        {/* Flechas de navegación */}
-        {fotos.length > 1 && (
-          <>
-            <IconButton
-              onClick={(e) => {
-                e.stopPropagation();
-                handlePrev();
-              }}
-              aria-label="Anuncio anterior"
-              sx={{
-                position: "absolute",
-                left: { xs: 10, sm: 16 },
-                top: "50%",
-                transform: "translateY(-50%)",
-                zIndex: 3,
-                bgcolor: "rgba(0,0,0,0.5)",
-                color: "#fff",
-                backdropFilter: "blur(8px)",
-                border: "1px solid rgba(255,255,255,0.15)",
-                transition: "all 0.25s ease",
-                "&:hover": {
-                  bgcolor: brand,
-                  color: isDark ? "#080d24" : "#ffffff",
-                  borderColor: brand,
-                },
-              }}
-            >
-              <ArrowBackIosNewRoundedIcon fontSize="small" />
-            </IconButton>
-
-            <IconButton
-              onClick={(e) => {
-                e.stopPropagation();
-                handleNext();
-              }}
-              aria-label="Anuncio siguiente"
-              sx={{
-                position: "absolute",
-                right: { xs: 10, sm: 16 },
-                top: "50%",
-                transform: "translateY(-50%)",
-                zIndex: 3,
-                bgcolor: "rgba(0,0,0,0.5)",
-                color: "#fff",
-                backdropFilter: "blur(8px)",
-                border: "1px solid rgba(255,255,255,0.15)",
-                transition: "all 0.25s ease",
-                "&:hover": {
-                  bgcolor: brand,
-                  color: isDark ? "#080d24" : "#ffffff",
-                  borderColor: brand,
-                },
-              }}
-            >
-              <ArrowForwardIosRoundedIcon fontSize="small" />
-            </IconButton>
-          </>
-        )}
-
-        {/* Overlay degradado inferior */}
-        <Box
-          sx={{
-            position: "absolute",
-            bottom: 0,
-            left: 0,
-            right: 0,
-            p: { xs: 2.5, sm: 4 },
-            pt: { xs: 7, sm: 10 },
-            background:
-              "linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.5) 45%, rgba(0,0,0,0.9) 100%)",
-            color: "#fff",
-            zIndex: 2,
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "flex-end",
-            flexWrap: "wrap",
-            gap: 2,
-          }}
-        >
-          <Box sx={{ minWidth: 0, flex: "1 1 240px" }}>
-            <Typography
-              variant="h5"
-              fontWeight={800}
-              sx={{
-                fontSize: { xs: "1.15rem", sm: "1.65rem" },
-                color: "#fff",
-                textShadow: "0 2px 8px rgba(0,0,0,0.6)",
-                lineHeight: 1.25,
-                mb: descripcion || enlaceValido ? 0.75 : 0,
-              }}
-            >
-              {currentFoto.titulo}
-            </Typography>
-
-            {descripcion && (
-              <Typography
-                variant="body2"
-                sx={{
-                  color: "rgba(255,255,255,0.88)",
-                  textShadow: "0 1px 4px rgba(0,0,0,0.6)",
-                  fontSize: { xs: "0.82rem", sm: "0.92rem" },
-                  lineHeight: 1.45,
-                  mb: enlaceValido ? 1.5 : 0,
-                  maxWidth: 560,
-                  display: "-webkit-box",
-                  WebkitLineClamp: 2,
-                  WebkitBoxOrient: "vertical",
-                  overflow: "hidden",
-                }}
-              >
-                {descripcion}
-              </Typography>
-            )}
-
-            {enlaceValido && (
-              <Button
-                variant="contained"
-                size="medium"
-                endIcon={
-                  esExterno ? (
-                    <OpenInNewRoundedIcon fontSize="small" />
-                  ) : (
-                    <ArrowForwardRoundedIcon fontSize="small" />
-                  )
-                }
+          {/* Flechas de navegación */}
+          {fotos.length > 1 && (
+            <>
+              <IconButton
                 onClick={(e) => {
                   e.stopPropagation();
-                  handleNavigate(enlaceValido);
+                  handlePrev();
                 }}
+                aria-label="Anuncio anterior"
                 sx={{
-                  borderRadius: "12px",
-                  textTransform: "none",
-                  fontWeight: 800,
-                  px: { xs: 2.25, sm: 3 },
-                  py: { xs: 0.85, sm: 1.05 },
-                  fontSize: { xs: "0.85rem", sm: "0.92rem" },
-                  background: isDark
-                    ? "linear-gradient(135deg, #facc15 0%, #f59e0b 100%)"
-                    : "linear-gradient(135deg, #0288d1 0%, #01579b 100%)",
-                  color: isDark ? "#080d24" : "#ffffff",
-                  boxShadow: `0 8px 22px ${alpha(brand, 0.35)}`,
+                  position: "absolute",
+                  left: { xs: 10, sm: 16 },
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  zIndex: 3,
+                  bgcolor: "rgba(0,0,0,0.55)",
+                  color: "#fff",
+                  backdropFilter: "blur(8px)",
+                  border: "1px solid rgba(255,255,255,0.18)",
                   transition: "all 0.25s ease",
                   "&:hover": {
-                    transform: "translateY(-2px)",
-                    boxShadow: `0 12px 28px ${alpha(brand, 0.45)}`,
+                    bgcolor: brand,
+                    color: isDark ? "#080d24" : "#ffffff",
+                    borderColor: brand,
                   },
                 }}
               >
-                {textoBoton}
-              </Button>
-            )}
-          </Box>
+                <ArrowBackIosNewRoundedIcon fontSize="small" />
+              </IconButton>
 
-          {/* Indicadores de píldora */}
-          {fotos.length > 1 && (
+              <IconButton
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleNext();
+                }}
+                aria-label="Anuncio siguiente"
+                sx={{
+                  position: "absolute",
+                  right: { xs: 10, sm: 16 },
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  zIndex: 3,
+                  bgcolor: "rgba(0,0,0,0.55)",
+                  color: "#fff",
+                  backdropFilter: "blur(8px)",
+                  border: "1px solid rgba(255,255,255,0.18)",
+                  transition: "all 0.25s ease",
+                  "&:hover": {
+                    bgcolor: brand,
+                    color: isDark ? "#080d24" : "#ffffff",
+                    borderColor: brand,
+                  },
+                }}
+              >
+                <ArrowForwardIosRoundedIcon fontSize="small" />
+              </IconButton>
+            </>
+          )}
+        </Box>
+
+        {/* Bloque inferior: Panel de texto separado de la imagen */}
+        <Box
+          sx={{
+            p: { xs: 2.5, sm: 3, md: 3.5 },
+            bgcolor: isDark ? "#080d24" : "#ffffff",
+            borderTop: `1px solid ${isDark ? alpha("#fff", 0.08) : alpha("#0f172a", 0.08)}`,
+            overflowY: "auto",
+          }}
+        >
+          {(etiqueta || fotos.length > 1) && (
             <Box
               sx={{
                 display: "flex",
                 alignItems: "center",
-                gap: 0.85,
-                pb: 0.5,
-                zIndex: 3,
+                gap: 1,
+                flexWrap: "wrap",
+                mb: 1.25,
               }}
             >
-              {fotos.map((foto, idx) => (
-                <Box
-                  key={foto.id}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setCurrentIndex(idx);
-                  }}
-                  role="button"
-                  aria-label={`Ver ${foto.titulo}`}
+              {etiqueta && (
+                <Chip
+                  label={etiqueta}
+                  size="small"
                   sx={{
-                    width: idx === safeIndex ? 26 : 8,
-                    height: 8,
-                    borderRadius: 4,
-                    bgcolor: idx === safeIndex ? brand : "rgba(255,255,255,0.5)",
-                    cursor: "pointer",
-                    transition: "all 0.3s ease",
-                    "&:hover": {
-                      bgcolor: idx === safeIndex ? brand : "rgba(255,255,255,0.85)",
-                    },
+                    fontFamily: FONT_DISPLAY,
+                    bgcolor: alpha(brand, 0.94),
+                    color: isDark ? "#080d24" : "#ffffff",
+                    fontWeight: 800,
+                    fontSize: { xs: "0.68rem", sm: "0.72rem" },
+                    letterSpacing: "0.06em",
+                    textTransform: "uppercase",
+                    height: 24,
                   }}
                 />
-              ))}
+              )}
+
+              {fotos.length > 1 && (
+                <Chip
+                  label={`${safeIndex + 1} / ${fotos.length}`}
+                  size="small"
+                  sx={{
+                    fontFamily: FONT_BODY,
+                    bgcolor: isDark ? alpha("#fff", 0.08) : alpha("#0f172a", 0.06),
+                    color: isDark ? "rgba(226, 232, 240, 0.85)" : "#475569",
+                    border: `1px solid ${isDark ? alpha("#fff", 0.14) : alpha("#0f172a", 0.12)}`,
+                    fontWeight: 700,
+                    fontSize: "0.7rem",
+                    height: 24,
+                  }}
+                />
+              )}
+            </Box>
+          )}
+
+          <Typography
+            component="h2"
+            sx={{
+              fontFamily: FONT_DISPLAY,
+              fontWeight: 800,
+              fontSize: { xs: "1.15rem", sm: "1.4rem" },
+              lineHeight: 1.3,
+              color: isDark ? "#f8fafc" : "#0f172a",
+            }}
+          >
+            {currentFoto.titulo}
+          </Typography>
+
+          {descripcion && (
+            <Typography
+              component="p"
+              sx={{
+                fontFamily: FONT_BODY,
+                fontSize: { xs: "0.88rem", sm: "0.95rem" },
+                lineHeight: 1.6,
+                color: isDark ? "rgba(226, 232, 240, 0.85)" : "#475569",
+                mt: 1,
+                whiteSpace: "pre-line",
+              }}
+            >
+              {descripcion}
+            </Typography>
+          )}
+
+          {(enlaceValido || fotos.length > 1) && (
+            <Box
+              sx={{
+                mt: 2.5,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                flexWrap: "wrap",
+                gap: 2,
+              }}
+            >
+              {enlaceValido && (
+                <Button
+                  variant="contained"
+                  size="medium"
+                  endIcon={
+                    esExterno ? (
+                      <OpenInNewRoundedIcon fontSize="small" />
+                    ) : (
+                      <ArrowForwardRoundedIcon fontSize="small" />
+                    )
+                  }
+                  onClick={() => handleNavigate(enlaceValido)}
+                  sx={{
+                    fontFamily: FONT_DISPLAY,
+                    borderRadius: "12px",
+                    textTransform: "none",
+                    fontWeight: 800,
+                    px: { xs: 2.5, sm: 3 },
+                    py: { xs: 0.9, sm: 1.05 },
+                    fontSize: { xs: "0.86rem", sm: "0.92rem" },
+                    background: isDark
+                      ? "linear-gradient(135deg, #facc15 0%, #f59e0b 100%)"
+                      : "linear-gradient(135deg, #0288d1 0%, #01579b 100%)",
+                    color: isDark ? "#080d24" : "#ffffff",
+                    boxShadow: `0 8px 20px ${alpha(brand, 0.3)}`,
+                    transition: "all 0.25s ease",
+                    "&:hover": {
+                      transform: "translateY(-1px)",
+                      boxShadow: `0 12px 26px ${alpha(brand, 0.42)}`,
+                    },
+                  }}
+                >
+                  {textoBoton}
+                </Button>
+              )}
+
+              {fotos.length > 1 && (
+                <Box
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 0.85,
+                    ml: "auto",
+                  }}
+                >
+                  {fotos.map((foto, idx) => (
+                    <Box
+                      key={foto.id}
+                      onClick={() => setCurrentIndex(idx)}
+                      role="button"
+                      aria-label={`Ver ${foto.titulo}`}
+                      sx={{
+                        width: idx === safeIndex ? 26 : 8,
+                        height: 8,
+                        borderRadius: 4,
+                        bgcolor:
+                          idx === safeIndex
+                            ? brand
+                            : isDark
+                              ? "rgba(255,255,255,0.28)"
+                              : "rgba(15,23,42,0.2)",
+                        cursor: "pointer",
+                        transition: "all 0.3s ease",
+                        "&:hover": {
+                          bgcolor:
+                            idx === safeIndex
+                              ? brand
+                              : isDark
+                                ? "rgba(255,255,255,0.5)"
+                                : "rgba(15,23,42,0.38)",
+                        },
+                      }}
+                    />
+                  ))}
+                </Box>
+              )}
             </Box>
           )}
         </Box>
