@@ -198,6 +198,12 @@ export const PdcDocumento: React.FC<PdcDocumentoProps> = ({
 
   const rowCount = contenido.bloques.length;
   const anio = String(pdc.periodo_nombre || '').match(/\d{4}/)?.[0] || pdc.periodo_nombre || '';
+  const trimestresMap: Record<number, string> = { 1: 'Primero', 2: 'Segundo', 3: 'Tercero' };
+  const trimestreTexto = trimestresMap[Number(pdc.trimestre)] || `Trimestre ${pdc.trimestre}`;
+  const nivelUpper = (pdc.nivel_nombre || pdc.nivel || 'SECUNDARIA').toUpperCase();
+  const subtituloNivel = nivelUpper.includes('INICIAL')
+    ? 'PLAN DE DESARROLLO CURRICULAR DE NIVEL INICIAL'
+    : 'PLAN DE DESARROLLO CURRICULAR DE NIVEL PRIMARIO – SECUNDARIA';
 
   return (
     <Paper
@@ -215,8 +221,8 @@ export const PdcDocumento: React.FC<PdcDocumentoProps> = ({
         },
       }}
     >
-      {/* Membrete oficial con logos */}
-      <Box sx={{ textAlign: 'center', mb: 2.5 }}>
+      {/* Membrete oficial con logos y títulos en encabezado */}
+      <Box sx={{ textAlign: 'center', mb: 2 }}>
         <Box
           component="img"
           src="/images/pdc-header.png"
@@ -231,9 +237,18 @@ export const PdcDocumento: React.FC<PdcDocumentoProps> = ({
             bgcolor: '#fff',
           }}
         />
+        <Typography variant="caption" fontWeight={800} sx={{ display: 'block', mt: 0.8, letterSpacing: 0.3 }}>
+          {subtituloNivel}
+        </Typography>
+        <Typography variant="subtitle2" fontWeight={800} sx={{ letterSpacing: 0.3 }}>
+          PLAN DE DESARROLLO CURRICULAR Nº {pdc.numero}
+        </Typography>
       </Box>
 
-      {/* Tabla 1: Datos referenciales (idéntica al modelo Word) */}
+      {/* 1. Datos referenciales (estructura de 6 filas igual a modelo2) */}
+      <Typography variant="caption" fontWeight={800} sx={{ display: 'block', mb: 0.6, color: accentColor }}>
+        1. DATOS REFERENCIALES
+      </Typography>
       <TableContainer sx={{ mb: 2.5, overflowX: 'auto', borderRadius: '10px', '@media print': { overflowX: 'visible' } }}>
         <Table
           size="small"
@@ -249,50 +264,90 @@ export const PdcDocumento: React.FC<PdcDocumentoProps> = ({
         >
           <TableBody>
             <TableRow>
-              <TableCell sx={{ ...cellSx, bgcolor: headerBg, fontWeight: 700, width: '21%' }}>
+              <TableCell sx={{ ...cellSx, fontWeight: 700, width: '21%' }}>
                 Distrito
               </TableCell>
               <TableCell sx={{ ...cellSx, width: '27%' }}>{DISTRITO_DEFAULT}</TableCell>
-              <TableCell sx={{ ...cellSx, bgcolor: headerBg, fontWeight: 700, width: '25%' }}>
+              <TableCell sx={{ ...cellSx, fontWeight: 700, width: '25%' }}>
                 Unidad Educativa
               </TableCell>
               <TableCell sx={{ ...cellSx, width: '27%' }}>{UNIDAD_EDUCATIVA_DEFAULT}</TableCell>
             </TableRow>
             <TableRow>
-              <TableCell sx={{ ...cellSx, bgcolor: headerBg, fontWeight: 700 }}>
-                Nivel / Gestión
+              <TableCell sx={{ ...cellSx, fontWeight: 700 }}>
+                Nivel
               </TableCell>
               <TableCell sx={cellSx}>
-                {(pdc.nivel_nombre || pdc.nivel || 'SECUNDARIA').toUpperCase()} - {anio}
+                {nivelUpper} - {anio}
               </TableCell>
-              <TableCell sx={{ ...cellSx, bgcolor: headerBg, fontWeight: 700 }}>
+              <TableCell sx={{ ...cellSx, fontWeight: 700 }}>
                 Año de Escolaridad
               </TableCell>
               <TableCell sx={cellSx}>{(pdc.grado_nombre || '').toUpperCase()}</TableCell>
             </TableRow>
             <TableRow>
-              <TableCell sx={{ ...cellSx, bgcolor: headerBg, fontWeight: 700 }}>
-                Maestra/o
-              </TableCell>
-              <TableCell sx={cellSx}>
-                {`${pdc.docente_nombres} ${pdc.docente_apellidos}`.trim().toUpperCase()}
-              </TableCell>
-              <TableCell sx={{ ...cellSx, bgcolor: headerBg, fontWeight: 700 }}>
-                Área / Campo
-              </TableCell>
-              <TableCell sx={cellSx}>{(pdc.materia_nombre || '').toUpperCase()}</TableCell>
-            </TableRow>
-            <TableRow>
-              <TableCell sx={{ ...cellSx, bgcolor: headerBg, fontWeight: 700 }}>
-                Periodo / Fechas
+              <TableCell sx={{ ...cellSx, fontWeight: 700 }}>
+                Maestro
               </TableCell>
               <TableCell sx={cellSx} colSpan={3}>
-                Del: {pdc.fecha_inicio} Al: {pdc.fecha_fin} (PDC Nº {pdc.numero})
+                {`${pdc.docente_nombres} ${pdc.docente_apellidos}`.trim().toUpperCase()}
+              </TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell sx={{ ...cellSx, fontWeight: 700 }}>
+                Área
+              </TableCell>
+              <TableCell sx={cellSx} colSpan={3}>
+                {(pdc.materia_nombre || '').toUpperCase()}
+              </TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell sx={{ ...cellSx, fontWeight: 700 }}>
+                Fechas
+              </TableCell>
+              <TableCell sx={cellSx} colSpan={3}>
+                Del: {pdc.fecha_inicio} al {pdc.fecha_fin}
+              </TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell sx={{ ...cellSx, fontWeight: 700 }}>
+                Trimestre
+              </TableCell>
+              <TableCell sx={cellSx} colSpan={3}>
+                {trimestreTexto}
               </TableCell>
             </TableRow>
           </TableBody>
         </Table>
       </TableContainer>
+
+      {/* 2. Desarrollo + Objetivo holístico de nivel */}
+      <Typography variant="caption" fontWeight={800} sx={{ display: 'block', mb: 0.8, color: accentColor }}>
+        2. DESARROLLO
+      </Typography>
+
+      {contenido.objetivo_holistico_nivel !== undefined && contenido.objetivo_holistico_nivel !== null && (
+        <Box
+          sx={{
+            mb: 2,
+            p: 1.6,
+            borderRadius: '10px',
+            border: `1px solid ${borderColor}`,
+            bgcolor: isDark ? alpha('#fff', 0.015) : alpha('#f8fafc', 0.8),
+          }}
+        >
+          <Typography variant="caption" fontWeight={800} sx={{ display: 'block', mb: 0.4 }}>
+            Objetivo holístico de nivel
+          </Typography>
+          <PdcCelda
+            label="Objetivo holístico de nivel"
+            value={contenido.objetivo_holistico_nivel}
+            onChange={(val) => onChange({ ...contenido, objetivo_holistico_nivel: val })}
+            readOnly={readOnly}
+            minRows={2}
+          />
+        </Box>
+      )}
 
       {/* Tabla 2: Desarrollo Curricular */}
       <TableContainer sx={{ overflowX: 'auto', borderRadius: '10px', '@media print': { overflowX: 'visible' } }}>
@@ -495,6 +550,26 @@ export const PdcDocumento: React.FC<PdcDocumentoProps> = ({
                 )}
               </TableRow>
             ))}
+
+            {/* Adaptaciones curriculares generales dentro de la tabla (Col 0 vacía, Col 1..4 combinadas, Col 5 vacía) */}
+            {contenido.adaptaciones_generales !== null && (
+              <TableRow>
+                <TableCell sx={cellSx} />
+                <TableCell sx={cellSx} colSpan={4}>
+                  <Typography variant="caption" fontWeight={800} sx={{ display: 'block', mb: 0.4 }}>
+                    Adaptaciones curriculares: (Estudiantes con: dificultades en el aprendizaje, o ritmos de aprendizaje distinto y otros)
+                  </Typography>
+                  <PdcCelda
+                    label="Adaptaciones generales"
+                    value={contenido.adaptaciones_generales}
+                    onChange={(val) => onChange({ ...contenido, adaptaciones_generales: val })}
+                    readOnly={readOnly}
+                    minRows={2}
+                  />
+                </TableCell>
+                <TableCell sx={cellSx} />
+              </TableRow>
+            )}
           </TableBody>
         </Table>
       </TableContainer>
@@ -523,70 +598,41 @@ export const PdcDocumento: React.FC<PdcDocumentoProps> = ({
         </Box>
       )}
 
-      {/* Adaptaciones Curriculares */}
-      {(contenido.adaptaciones_generales !== null || contenido.adaptaciones_significativas !== null) && (
+      {/* Adaptaciones Curriculares Significativas */}
+      {contenido.adaptaciones_significativas !== null && (
         <Box sx={{ mt: 3.5 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
-            <Box sx={{ width: 4, height: 18, borderRadius: 2, bgcolor: accentColor }} />
-            <Typography variant="subtitle2" fontWeight={800}>
-              ADAPTACIONES CURRICULARES
-            </Typography>
-          </Box>
-
-          {contenido.adaptaciones_generales !== null && (
-            <Box
-              sx={{
-                mb: 2,
-                p: 1.8,
-                border: `1px solid ${borderColor}`,
-                borderRadius: '12px',
-                bgcolor: isDark ? alpha('#fff', 0.01) : alpha('#f8fafc', 0.6),
-              }}
-            >
-              <Typography variant="caption" fontWeight={800} sx={{ display: 'block', mb: 0.6, color: accentColor }}>
-                Adaptaciones curriculares generales:
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Box sx={{ width: 4, height: 18, borderRadius: 2, bgcolor: accentColor }} />
+              <Typography variant="subtitle2" fontWeight={800}>
+                ADAPTACIONES CURRICULARES SIGNIFICATIVAS
               </Typography>
-              <PdcCelda
-                label="Adaptaciones generales"
-                value={contenido.adaptaciones_generales}
-                onChange={(val) => onChange({ ...contenido, adaptaciones_generales: val })}
-                readOnly={readOnly}
-                minRows={2}
-              />
             </Box>
-          )}
-
-          {contenido.adaptaciones_significativas !== null && (
-            <Box>
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
-                <Typography variant="caption" fontWeight={800} sx={{ color: accentColor }}>
-                  Adaptaciones curriculares significativas:
-                </Typography>
-                {!readOnly && (
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    startIcon={<AddIcon />}
-                    onClick={addAdaptacionSig}
-                    sx={{
-                      textTransform: 'none',
-                      fontWeight: 700,
-                      borderRadius: '10px',
-                      color: accentColor,
-                      borderColor: alpha(accentColor, 0.35),
-                    }}
-                  >
-                    Añadir fila
-                  </Button>
-                )}
-              </Box>
-              <TableContainer sx={{ overflowX: 'auto', borderRadius: '10px' }}>
+            {!readOnly && (
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<AddIcon />}
+                onClick={addAdaptacionSig}
+                sx={{
+                  textTransform: 'none',
+                  fontWeight: 700,
+                  borderRadius: '10px',
+                  color: accentColor,
+                  borderColor: alpha(accentColor, 0.35),
+                }}
+              >
+                Añadir fila
+              </Button>
+            )}
+          </Box>
+          <TableContainer sx={{ overflowX: 'auto', borderRadius: '10px' }}>
                 <Table size="small" sx={{ minWidth: 720, borderCollapse: 'collapse' }}>
                   <TableHead>
                     <TableRow sx={{ bgcolor: headerBg }}>
-                      <TableCell sx={{ ...cellSx, fontWeight: 700 }}>Contenido</TableCell>
-                      <TableCell sx={{ ...cellSx, fontWeight: 700 }}>Necesidad educativa</TableCell>
-                      <TableCell sx={{ ...cellSx, fontWeight: 700 }}>Adaptación</TableCell>
+                      <TableCell sx={{ ...cellSx, fontWeight: 700 }}>Contenidos</TableCell>
+                      <TableCell sx={{ ...cellSx, fontWeight: 700 }}>Discapacidad/TDH/TEA y otros</TableCell>
+                      <TableCell sx={{ ...cellSx, fontWeight: 700 }}>Adaptaciones</TableCell>
                       <TableCell sx={{ ...cellSx, fontWeight: 700 }}>Criterio de evaluación</TableCell>
                       {!readOnly && <TableCell sx={{ ...cellSx, width: 48 }} />}
                     </TableRow>
@@ -638,8 +684,6 @@ export const PdcDocumento: React.FC<PdcDocumentoProps> = ({
                   </TableBody>
                 </Table>
               </TableContainer>
-            </Box>
-          )}
         </Box>
       )}
 

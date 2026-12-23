@@ -29,6 +29,7 @@ export interface PdcAdaptacionSignificativa {
 }
 
 export interface PdcContenido {
+  objetivo_holistico_nivel?: string | null;
   objetivo_aprendizaje: string;
   bloques: PdcBloque[];
   criterios: PdcCriterios;
@@ -94,6 +95,12 @@ export interface PdcOpcionDocente {
   periodo_activo: boolean;
 }
 
+export interface PdcEstudianteAdaptacion {
+  estudiante: string;
+  dificultad: string;
+  nivel?: string;
+}
+
 export interface CrearPdcPayload {
   numero: number;
   trimestre: number;
@@ -106,4 +113,5 @@ export interface CrearPdcPayload {
   prompt_adicional?: string | null;
   adaptaciones_generales: boolean;
   adaptaciones_significativas: boolean;
+  estudiantes_adaptaciones?: PdcEstudianteAdaptacion[];
 }

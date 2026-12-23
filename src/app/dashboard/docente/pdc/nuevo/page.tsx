@@ -8,9 +8,11 @@ import {
   Checkbox,
   Chip,
   CircularProgress,
+  Collapse,
   Container,
   Fade,
   FormControl,
+  IconButton,
   InputLabel,
   LinearProgress,
   MenuItem,
@@ -22,9 +24,11 @@ import {
 } from '@mui/material';
 import { keyframes } from '@mui/system';
 import {
+  Add as AddIcon,
   ArrowBackRounded as BackIcon,
   AutoAwesomeRounded as AutoAwesomeIcon,
   CalendarTodayRounded as CalendarIcon,
+  DeleteOutline as DeleteIcon,
   MenuBookRounded as MenuBookIcon,
   SchoolRounded as SchoolIcon,
   TuneRounded as TuneIcon,
@@ -36,7 +40,7 @@ import { pdcService } from '@/services/pdcService';
 import { CuotaIA } from '@/components/docente/pdc/CuotaIA';
 import { PdcLoadingOverlay } from '@/components/docente/pdc/PdcLoadingOverlay';
 import { sortCursos } from '@/utils/cursoUtils';
-import type { PdcCuota, PdcOpcionDocente } from '@/types/pdcTypes';
+import type { PdcCuota, PdcEstudianteAdaptacion, PdcOpcionDocente } from '@/types/pdcTypes';
 
 // ─── Animaciones ──────────────────────────────────────────────────────────────
 const bounce = keyframes`
@@ -149,6 +153,9 @@ export default function NuevoPdcPage() {
   const [promptAdicional, setPromptAdicional] = useState('');
   const [adaptacionesGenerales, setAdaptacionesGenerales] = useState(true);
   const [adaptacionesSignificativas, setAdaptacionesSignificativas] = useState(false);
+  const [estudiantesAdaptaciones, setEstudiantesAdaptaciones] = useState<PdcEstudianteAdaptacion[]>([
+    { estudiante: 'Estudiante 1', dificultad: '', nivel: 'Nivel 1 Básico' },
+  ]);
 
   useEffect(() => {
     Promise.all([pdcService.obtenerOpciones(), pdcService.obtenerCuota()])
@@ -201,6 +208,16 @@ export default function NuevoPdcPage() {
 
     setGenerando(true);
     try {
+      const estudiantesValidos = adaptacionesSignificativas
+        ? estudiantesAdaptaciones
+            .map((item) => ({
+              estudiante: item.estudiante.trim() || 'Estudiante',
+              dificultad: item.dificultad.trim(),
+              nivel: item.nivel?.trim() || 'Nivel 1 Básico',
+            }))
+            .filter((item) => item.dificultad.length >= 2)
+        : [];
+
       const pdc = await pdcService.crear({
         numero,
         trimestre,
@@ -213,6 +230,7 @@ export default function NuevoPdcPage() {
         prompt_adicional: promptAdicional.trim() || null,
         adaptaciones_generales: adaptacionesGenerales,
         adaptaciones_significativas: adaptacionesSignificativas,
+        ...(estudiantesValidos.length > 0 ? { estudiantes_adaptaciones: estudiantesValidos } : {}),
       });
       toast.success('PDC generado correctamente');
       router.push(`/dashboard/docente/pdc/${pdc.id}`);
@@ -529,10 +547,128 @@ export default function NuevoPdcPage() {
                       Adaptaciones significativas
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
-                      Ajustes específicos por necesidades educativas individuales
+                      Ajustes específicos por necesidades educativas individuales (TEA, TDAH, etc.)
                     </Typography>
                   </Box>
                 </Box>
+
+                <Collapse in={adaptacionesSignificativas}>
+                  <Box
+                    sx={{
+                      mt: 0.5,
+                      p: 1.6,
+                      borderRadius: '12px',
+                      bgcolor: isDark ? alpha('#fff', 0.02) : alpha('#f8fafc', 0.9),
+                      border: `1px dashed ${alpha(accentColor, 0.35)}`,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 1.5,
+                    }}
+                  >
+                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                      <Typography variant="caption" fontWeight={800} sx={{ color: accentColor }}>
+                        Especificar estudiantes y dificultades
+                      </Typography>
+                      <Button
+                        size="small"
+                        startIcon={<AddIcon sx={{ fontSize: 16 }} />}
+                        disabled={generando || estudiantesAdaptaciones.length >= 15}
+                        onClick={() =>
+                          setEstudiantesAdaptaciones((prev) => [
+                            ...prev,
+                            {
+                              estudiante: `Estudiante ${prev.length + 1}`,
+                              dificultad: '',
+                              nivel: 'Nivel 1 Básico',
+                            },
+                          ])
+                        }
+                        sx={{
+                          textTransform: 'none',
+                          fontWeight: 700,
+                          fontSize: '0.72rem',
+                          borderRadius: '8px',
+                          color: accentColor,
+                        }}
+                      >
+                        Añadir estudiante
+                      </Button>
+                    </Box>
+
+                    {estudiantesAdaptaciones.map((est, idx) => (
+                      <Box
+                        key={idx}
+                        sx={{
+                          p: 1.2,
+                          borderRadius: '10px',
+                          bgcolor: isDark ? alpha('#fff', 0.02) : '#fff',
+                          border: `1px solid ${alpha(isDark ? '#fff' : '#000', 0.08)}`,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 1,
+                        }}
+                      >
+                        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                          <TextField
+                            label="Estudiante"
+                            size="small"
+                            value={est.estudiante}
+                            onChange={(e) =>
+                              setEstudiantesAdaptaciones((prev) =>
+                                prev.map((row, i) => (i === idx ? { ...row, estudiante: e.target.value } : row))
+                              )
+                            }
+                            disabled={generando}
+                            sx={{ flex: 1, ...inputSx(accentColor) }}
+                          />
+                          <FormControl size="small" sx={{ minWidth: 145, ...inputSx(accentColor) }}>
+                            <InputLabel>Nivel</InputLabel>
+                            <Select
+                              value={est.nivel || 'Nivel 1 Básico'}
+                              label="Nivel"
+                              onChange={(e) =>
+                                setEstudiantesAdaptaciones((prev) =>
+                                  prev.map((row, i) => (i === idx ? { ...row, nivel: e.target.value } : row))
+                                )
+                              }
+                              disabled={generando}
+                            >
+                              <MenuItem value="Nivel 1 Básico">Nivel 1 Básico</MenuItem>
+                              <MenuItem value="Nivel 2 Intermedio">Nivel 2 Intermedio</MenuItem>
+                              <MenuItem value="Nivel 3 Avanzado">Nivel 3 Avanzado</MenuItem>
+                            </Select>
+                          </FormControl>
+                          {estudiantesAdaptaciones.length > 1 && (
+                            <IconButton
+                              size="small"
+                              color="error"
+                              disabled={generando}
+                              onClick={() =>
+                                setEstudiantesAdaptaciones((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                            >
+                              <DeleteIcon fontSize="small" />
+                            </IconButton>
+                          )}
+                        </Box>
+
+                        <TextField
+                          label="Dificultad o diagnóstico"
+                          size="small"
+                          placeholder="Ej: TEA (Trastorno del espectro autista) o Coeficiente intelectual inferior al término medio"
+                          value={est.dificultad}
+                          onChange={(e) =>
+                            setEstudiantesAdaptaciones((prev) =>
+                              prev.map((row, i) => (i === idx ? { ...row, dificultad: e.target.value.slice(0, 300) } : row))
+                            )
+                          }
+                          disabled={generando}
+                          sx={inputSx(accentColor)}
+                        />
+                      </Box>
+                    ))}
+                  </Box>
+                </Collapse>
               </Box>
             </Box>
 
