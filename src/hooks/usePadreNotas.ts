@@ -8,6 +8,7 @@ import {
   transformarBoletin,
   getNotasDimension,
   getCalificacionesDetalle,
+  getLibretaPadre,
 } from '@/services/padreNotasService';
 import {
   ResumenMateriaPadre,
@@ -18,6 +19,7 @@ import {
   NotaDimension,
   CalificacionPorPeriodo,
   CodigoDimension,
+  LibretaEscolarData,
 } from '@/types/padreNotasTypes';
 import type { HijoInfo } from '@/types/padreAsistenciaTypes';
 
@@ -286,4 +288,36 @@ export const useDetalleMateria = () => {
     cargar,
     limpiar,
   };
+};
+
+// =============================================
+// HOOK: LIBRETA ESCOLAR ELECTRÓNICA (VISTA PRINCIPAL)
+// =============================================
+
+export const useLibretaPadre = (matriculaId: number | null) => {
+  const [libreta, setLibreta] = useState<LibretaEscolarData | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const cargar = useCallback(async () => {
+    if (!matriculaId) {
+      setLibreta(null);
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const data = await getLibretaPadre(matriculaId);
+      setLibreta(data);
+    } catch (error: any) {
+      if (error?.response?.status !== 404) {
+        toast.error('Error al cargar la libreta escolar');
+      }
+      setLibreta(null);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [matriculaId]);
+
+  useEffect(() => { cargar(); }, [cargar]);
+
+  return { libreta, isLoading, refrescar: cargar };
 };

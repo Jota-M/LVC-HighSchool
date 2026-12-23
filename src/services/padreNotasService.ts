@@ -9,6 +9,7 @@ import {
   DimensionEvaluacion,
   PeriodoEvaluacion,
   ResumenMateriaPadre,
+  LibretaEscolarData,
   getNivelRendimiento,
 } from '@/types/padreNotasTypes';
 
@@ -129,4 +130,72 @@ export const getCalificacionesDetalle = async (
     `/notas/calificaciones/matricula/${matricula_id}/periodo/${periodo_evaluacion_id}`
   );
   return response.data.data.calificaciones;
+};
+
+// =============================================
+// DESCARGA DE LIBRETA ESCOLAR OFICIAL (PDF)
+// =============================================
+
+/**
+ * GET /padre/libreta/:matricula_id
+ * Devuelve la estructura oficial de la Libreta Escolar Electrónica
+ * (Inicial, Primaria o Secundaria) para visualizar en pantalla + materias de apoyo.
+ */
+export const getLibretaPadre = async (
+  matricula_id: number
+): Promise<LibretaEscolarData> => {
+  const response = await api.get(`/padre/libreta/${matricula_id}`);
+  return response.data.data;
+};
+
+/**
+ * GET /padre/libreta/:matricula_id/pdf
+ * Descarga inmediatamente la Libreta Escolar Electrónica oficial
+ * (Inicial, Primaria o Secundaria) para el hijo seleccionado.
+ */
+export const descargarLibretaPadre = async (
+  matricula_id: number,
+  nombreArchivoFallback = `libreta_${matricula_id}.pdf`
+): Promise<void> => {
+  try {
+    const response = await api.get(`/padre/libreta/${matricula_id}/pdf`, {
+      responseType: 'blob',
+    });
+
+    const contentDisposition = response.headers?.['content-disposition'] as string | undefined;
+    let filename = nombreArchivoFallback;
+    if (contentDisposition) {
+      const utf8Match = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i);
+      const basicMatch = contentDisposition.match(/filename="?([^";]+)"?/i);
+      if (utf8Match?.[1]) {
+        filename = decodeURIComponent(utf8Match[1]);
+      } else if (basicMatch?.[1]) {
+        filename = basicMatch[1];
+      }
+    }
+
+    const blob = new Blob([response.data], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  } catch (error: any) {
+    // Si el servidor devolvió JSON de error dentro de un Blob, extraer el mensaje
+    if (error?.response?.data instanceof Blob && error.response.data.type.includes('json')) {
+      try {
+        const text = await error.response.data.text();
+        const parsed = JSON.parse(text);
+        throw new Error(parsed.message || 'No se pudo descargar la libreta escolar');
+      } catch (parseErr: any) {
+        if (parseErr?.message && parseErr.message !== 'Unexpected end of JSON input') {
+          throw parseErr;
+        }
+      }
+    }
+    throw error;
+  }
 };

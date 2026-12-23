@@ -1,26 +1,34 @@
 'use client';
-// app/dashboard/padre/notas/page.tsx
-// Restyled: header sin contenedor (mismo patrón que financiero/seguimiento),
-// azul fijo de página reemplazado por el token de marca compartido
-// (ámbar en modo oscuro / azul en modo claro).
+// app/dashboard/padre/calificaciones/page.tsx
+// Vista principal: Libreta Escolar Electrónica (Inicial, Primaria y Secundaria).
+// Botón "Ver en detalle" despliega las cards por trimestre con dimensiones
+// SER/SABER/HACER/AUTOEVALUACIÓN e indicadores de lista de cotejo (Inicial).
 
 import React, { useCallback, useState } from 'react';
 import {
   Box, Container, Typography, Fade, Chip, Skeleton,
-  useTheme, alpha, IconButton, Tooltip, Avatar,
+  useTheme, alpha, IconButton, Tooltip, Avatar, Button, CircularProgress,
 } from '@mui/material';
 import { keyframes } from '@mui/system';
+import { toast } from 'react-hot-toast';
 import SchoolRoundedIcon from '@mui/icons-material/SchoolRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import BarChartRoundedIcon from '@mui/icons-material/BarChartRounded';
-import AutoAwesomeMosaicRoundedIcon from '@mui/icons-material/AutoAwesomeMosaicRounded';
 import ChildCareRoundedIcon from '@mui/icons-material/ChildCareRounded';
+import PictureAsPdfRoundedIcon from '@mui/icons-material/PictureAsPdfRounded';
+import InsightsRoundedIcon from '@mui/icons-material/InsightsRounded';
+import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 
+import VistaLibretaEscolar from '@/components/padre/notas/VistaLibretaEscolar';
 import BoletinNotas from '@/components/padre/notas/BoletinNotas';
-import BoletinGeneralAnual from '@/components/padre/notas/BoletinGeneralAnual';
 import BoletinCualitativoInicial from '@/components/padre/notas/BoletinCualitativoInicial';
 import { useHijosDelPadre } from '@/hooks/usePadreAsistencia';
-import { usePeriodosEvaluacion, useBoletinNotas, useBoletinAnualPadre } from '@/hooks/usePadreNotas';
+import {
+  usePeriodosEvaluacion,
+  useBoletinNotas,
+  useLibretaPadre,
+} from '@/hooks/usePadreNotas';
+import { descargarLibretaPadre } from '@/services/padreNotasService';
 import type { HijoInfo } from '@/types/padreAsistenciaTypes';
 import type { PeriodoEvaluacion } from '@/types/padreNotasTypes';
 
@@ -113,21 +121,21 @@ const SelectorHijo: React.FC<{
 };
 
 // ──────────────────────────────────────────────
-// SELECTOR DE TRIMESTRE / GENERAL
+// SELECTOR DE TRIMESTRE (solo en modo detalle)
 // ──────────────────────────────────────────────
 const SelectorTrimestre: React.FC<{
   periodos: PeriodoEvaluacion[];
-  tabActivo: number | 'anual';
-  onChange: (tab: number | 'anual') => void;
+  periodoIdActivo: number | null;
+  onChange: (periodoId: number) => void;
   isLoading: boolean;
   isDark: boolean;
   primary: string;
   gradBg: string;
-}> = ({ periodos, tabActivo, onChange, isLoading, isDark, primary, gradBg }) => {
+}> = ({ periodos, periodoIdActivo, onChange, isLoading, isDark, primary, gradBg }) => {
   if (isLoading) {
     return (
       <Box sx={{ display: 'flex', gap: 1 }}>
-        {[1, 2, 3, 4].map(i => <Skeleton key={i} variant="rounded" width={130} height={34} sx={{ borderRadius: 2.5 }} />)}
+        {[1, 2, 3].map(i => <Skeleton key={i} variant="rounded" width={130} height={34} sx={{ borderRadius: 2.5 }} />)}
       </Box>
     );
   }
@@ -137,7 +145,7 @@ const SelectorTrimestre: React.FC<{
   return (
     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
       {periodosOrdenados.map(p => {
-        const activo = tabActivo === p.id;
+        const activo = periodoIdActivo === p.id;
         return (
           <Chip
             key={p.id}
@@ -157,24 +165,6 @@ const SelectorTrimestre: React.FC<{
           />
         );
       })}
-
-      {/* Tab adicional: Resumen General / 3 Trimestres */}
-      <Chip
-        icon={<AutoAwesomeMosaicRoundedIcon sx={{ fontSize: '16px !important', color: tabActivo === 'anual' ? (isDark ? '#000 !important' : '#fff !important') : primary }} />}
-        label="General (3 Trimestres)"
-        onClick={() => onChange('anual')}
-        sx={{
-          height: 34,
-          fontWeight: 800,
-          fontSize: 13,
-          borderRadius: 2.5,
-          cursor: 'pointer',
-          transition: 'all 0.2s ease',
-          ...(tabActivo === 'anual'
-            ? { background: gradBg, color: isDark ? '#000' : '#fff', boxShadow: `0 4px 12px ${alpha(primary, 0.35)}`, border: 'none' }
-            : { bgcolor: isDark ? alpha('#fff', 0.06) : alpha('#000', 0.04), color: 'text.secondary', border: `1px solid ${isDark ? alpha('#fff', 0.1) : alpha('#000', 0.08)}`, '&:hover': { bgcolor: alpha(primary, isDark ? 0.15 : 0.08), color: primary } }),
-        }}
-      />
     </Box>
   );
 };
@@ -186,67 +176,108 @@ export default function PadreNotasPage() {
   const { isDark, primary, gradBg } = usePalette();
 
   const { hijos, hijoActivo, setHijoActivo, isLoading: loadingHijo } = useHijosDelPadre();
-
   const { periodos, periodoActivo, setPeriodoActivo, isLoading: loadingPeriodos } =
     usePeriodosEvaluacion(hijoActivo);
 
-  const [tabActivo, setTabActivo] = useState<number | 'anual'>('anual');
+  // Vista por defecto: Libreta Escolar (false) | Detalle por dimensiones/indicadores (true)
+  const [vistaDetalle, setVistaDetalle] = useState(false);
+  const [periodoDetalleId, setPeriodoDetalleId] = useState<number | null>(null);
+  const [descargandoLibreta, setDescargandoLibreta] = useState(false);
 
-  // Sincronizar tabActivo inicial cuando carguen los periodos
-  React.useEffect(() => {
-    if (periodoActivo && tabActivo !== 'anual' && !periodos.some(p => p.id === tabActivo)) {
-      setTabActivo(periodoActivo.id);
-    }
-  }, [periodoActivo, periodos, tabActivo]);
+  const esInicial = hijoActivo?.nivel_nombre?.toLowerCase().includes('inicial') ?? false;
 
-  // Trimestre individual
-  const periodoIdSeleccionado = tabActivo === 'anual' ? null : tabActivo;
+  // Vista principal: Libreta Escolar Electrónica
   const {
-    boletin, isLoading: loadingBoletin,
-    aprobadas, reprobadas, sinNota, promedio,
+    libreta,
+    isLoading: loadingLibreta,
+    refrescar: refrescarLibreta,
+  } = useLibretaPadre(hijoActivo?.matricula_id ?? null);
+
+  // Sincronizar trimestre seleccionado al entrar a vista detalle o cambiar de hijo
+  React.useEffect(() => {
+    if (periodos.length === 0) return;
+    if (!periodoDetalleId || !periodos.some(p => p.id === periodoDetalleId)) {
+      const ordenados = [...periodos].sort((a, b) => a.orden - b.orden);
+      setPeriodoDetalleId(periodoActivo?.id ?? ordenados[0]?.id ?? null);
+    }
+  }, [periodos, periodoActivo, periodoDetalleId]);
+
+  // Detalle por trimestre (solo se consulta cuando el padre activa "Ver en detalle" en Primaria/Secundaria)
+  const {
+    boletin,
+    isLoading: loadingBoletin,
+    aprobadas,
+    reprobadas,
+    sinNota,
+    promedio,
     refrescar: refrescarBoletin,
   } = useBoletinNotas(
-    hijoActivo?.matricula_id ?? null,
-    periodoIdSeleccionado
-  );
-
-  // Resumen general / anual (3 trimestres)
-  const {
-    materiasAnuales,
-    isLoading: loadingAnual,
-    promedioGeneralAnual,
-    aprobadas: aprobadasAnual,
-    reprobadas: reprobadasAnual,
-    sinNota: sinNotaAnual,
-    refrescar: refrescarAnual,
-  } = useBoletinAnualPadre(
-    hijoActivo?.matricula_id ?? null,
-    periodos
+    vistaDetalle && !esInicial ? (hijoActivo?.matricula_id ?? null) : null,
+    vistaDetalle && !esInicial ? periodoDetalleId : null
   );
 
   const handleCambioHijo = useCallback((hijo: HijoInfo) => {
     setHijoActivo(hijo);
   }, [setHijoActivo]);
 
-  const handleCambioTab = useCallback((tab: number | 'anual') => {
-    setTabActivo(tab);
-    if (tab !== 'anual') {
-      const p = periodos.find(item => item.id === tab);
-      if (p) setPeriodoActivo(p);
-    }
+  const handleCambioTrimestre = useCallback((periodoId: number) => {
+    setPeriodoDetalleId(periodoId);
+    const p = periodos.find(item => item.id === periodoId);
+    if (p) setPeriodoActivo(p);
   }, [periodos, setPeriodoActivo]);
 
-  const handleRefrescar = useCallback(() => {
-    if (tabActivo === 'anual') {
-      refrescarAnual();
-    } else {
-      refrescarBoletin();
-    }
-  }, [tabActivo, refrescarAnual, refrescarBoletin]);
+  const handleToggleDetalle = useCallback(() => {
+    setVistaDetalle(prev => {
+      const proximo = !prev;
+      if (proximo && periodos.length > 0 && (!periodoDetalleId || !periodos.some(p => p.id === periodoDetalleId))) {
+        const ordenados = [...periodos].sort((a, b) => a.orden - b.orden);
+        setPeriodoDetalleId(periodoActivo?.id ?? ordenados[0]?.id ?? null);
+      }
+      return proximo;
+    });
+  }, [periodos, periodoActivo, periodoDetalleId]);
 
-  const promedioAMostrar = tabActivo === 'anual' ? promedioGeneralAnual : promedio;
-  const textoPromedioHeader = tabActivo === 'anual' ? 'Promedio Anual' : 'Promedio';
-  const esInicial = hijoActivo?.nivel_nombre?.toLowerCase().includes('inicial') ?? false;
+  const handleRefrescar = useCallback(() => {
+    if (vistaDetalle) {
+      refrescarBoletin();
+    } else {
+      refrescarLibreta();
+    }
+  }, [vistaDetalle, refrescarBoletin, refrescarLibreta]);
+
+  const handleDescargarLibreta = useCallback(async () => {
+    if (!hijoActivo?.matricula_id) return;
+    setDescargandoLibreta(true);
+    try {
+      const nivelSlug = (hijoActivo.nivel_nombre || 'libreta')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .includes('inicial')
+        ? 'inicial'
+        : (hijoActivo.nivel_nombre || '').toLowerCase().includes('primaria')
+          ? 'primaria'
+          : 'secundaria';
+      const apellidoSlug = (hijoActivo.apellidos || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .toLowerCase();
+      const nombreArchivo = `libreta_${nivelSlug}_${apellidoSlug || hijoActivo.matricula_id}.pdf`;
+
+      await descargarLibretaPadre(hijoActivo.matricula_id, nombreArchivo);
+      toast.success('Libreta Escolar descargada correctamente');
+    } catch (error: any) {
+      toast.error(error?.message || 'Error al descargar la Libreta Escolar');
+    } finally {
+      setDescargandoLibreta(false);
+    }
+  }, [hijoActivo]);
+
+  const promedioHeader = vistaDetalle ? promedio : (libreta?.resumen?.promedioActual ?? null);
+  const textoPromedioHeader = vistaDetalle ? 'Promedio Trimestre' : 'Promedio General';
+  const periodoDetalleNombre = periodos.find(p => p.id === periodoDetalleId)?.nombre || 'Primer Trimestre';
 
   return (
     <Box sx={{ minHeight: '100vh', py: 4 }}>
@@ -254,7 +285,7 @@ export default function PadreNotasPage() {
 
         {/* ══ HEADER ══ */}
         <Fade in timeout={500}>
-          <Box sx={{ mb: 4 }}>
+          <Box sx={{ mb: 3.5 }}>
             <Box
               sx={{
                 display: 'flex',
@@ -262,7 +293,7 @@ export default function PadreNotasPage() {
                 alignItems: { xs: 'flex-start', md: 'center' },
                 flexDirection: { xs: 'column', md: 'row' },
                 gap: { xs: 2, md: 0 },
-                mb: 3,
+                mb: 2.5,
               }}
             >
               <Box>
@@ -295,22 +326,26 @@ export default function PadreNotasPage() {
                   sx={{
                     fontWeight: 500,
                     letterSpacing: 0.3,
-                    animation: 'fadeInText 1.2s ease-out',
-                    '@keyframes fadeInText': {
-                      from: { opacity: 0, transform: 'translateY(5px)' },
-                      to: { opacity: 1, transform: 'translateY(0)' },
-                    },
                   }}
                 >
                   {hijoActivo
-                    ? <>{hijoActivo.nombres} {hijoActivo.apellidos} · <strong>{hijoActivo.grado_nombre} "{hijoActivo.paralelo_nombre}"</strong></>
+                    ? (
+                      <>
+                        {hijoActivo.nombres} {hijoActivo.apellidos} ·{' '}
+                        <strong>{hijoActivo.grado_nombre} &ldquo;{hijoActivo.paralelo_nombre}&rdquo;</strong>
+                        {vistaDetalle && ' · Vista Detallada'}
+                      </>
+                    )
                     : 'Cargando datos...'}
                 </Typography>
               </Box>
 
               <Box
                 sx={{
-                  display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap',
+                  display: 'flex',
+                  gap: 1.25,
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
                   width: { xs: '100%', md: 'auto' },
                   justifyContent: { xs: 'flex-start', md: 'flex-end' },
                 }}
@@ -318,10 +353,10 @@ export default function PadreNotasPage() {
                 {esInicial ? (
                   <Chip
                     icon={<ChildCareRoundedIcon sx={{ fontSize: '16px !important' }} />}
-                    label="Educación Inicial: Evaluación Cualitativa"
+                    label="Educación Inicial: Cualitativa"
                     size="small"
                     sx={{
-                      height: 28, fontWeight: 800, fontSize: 12,
+                      height: 30, fontWeight: 800, fontSize: 12,
                       bgcolor: isDark ? alpha(primary, 0.15) : alpha(primary, 0.1),
                       color: primary,
                       border: `1px solid ${alpha(primary, 0.3)}`,
@@ -329,13 +364,13 @@ export default function PadreNotasPage() {
                       '& .MuiChip-icon': { color: primary },
                     }}
                   />
-                ) : promedioAMostrar != null && (
+                ) : promedioHeader != null && (
                   <Chip
                     icon={<BarChartRoundedIcon sx={{ fontSize: '16px !important' }} />}
-                    label={`${textoPromedioHeader}: ${promedioAMostrar}`}
+                    label={`${textoPromedioHeader}: ${promedioHeader}`}
                     size="small"
                     sx={{
-                      height: 28, fontWeight: 800, fontSize: 12,
+                      height: 30, fontWeight: 800, fontSize: 12,
                       bgcolor: isDark ? alpha(primary, 0.15) : alpha(primary, 0.1),
                       color: primary,
                       border: `1px solid ${alpha(primary, 0.3)}`,
@@ -344,28 +379,117 @@ export default function PadreNotasPage() {
                     }}
                   />
                 )}
-                <Tooltip title="Actualizar">
-                  <IconButton
-                    onClick={handleRefrescar}
+
+                <Box
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 1,
+                    width: { xs: '100%', sm: 'auto' },
+                  }}
+                >
+                  <Button
+                    variant="outlined"
                     size="small"
-                    disabled={loadingBoletin || loadingAnual}
+                    onClick={handleToggleDetalle}
+                    disabled={!hijoActivo?.matricula_id}
+                    startIcon={
+                      vistaDetalle
+                        ? <ArrowBackRoundedIcon sx={{ fontSize: 17 }} />
+                        : <InsightsRoundedIcon sx={{ fontSize: 17 }} />
+                    }
                     sx={{
-                      bgcolor: isDark ? alpha('#fff', 0.05) : alpha('#000', 0.04),
-                      border: `1px solid ${isDark ? alpha('#fff', 0.08) : alpha('#000', 0.06)}`,
-                      borderRadius: '10px',
-                      '&:hover': { bgcolor: isDark ? alpha(primary, 0.15) : alpha(primary, 0.08), transform: 'rotate(180deg)' },
-                      transition: 'all 0.3s',
+                      flex: { xs: 1, sm: 'none' },
+                      minHeight: { xs: 38, sm: 34 },
+                      px: { xs: 1.5, sm: 2 },
+                      borderRadius: 2.5,
+                      textTransform: 'none',
+                      fontWeight: 800,
+                      fontSize: { xs: 12.5, sm: 13 },
+                      whiteSpace: 'nowrap',
+                      borderColor: alpha(primary, 0.55),
+                      color: primary,
+                      bgcolor: vistaDetalle ? alpha(primary, isDark ? 0.14 : 0.08) : 'transparent',
+                      '&:hover': {
+                        borderColor: primary,
+                        bgcolor: alpha(primary, isDark ? 0.18 : 0.1),
+                      },
                     }}
                   >
-                    <RefreshRoundedIcon sx={{ fontSize: 16, color: primary }} />
-                  </IconButton>
-                </Tooltip>
+                    {vistaDetalle ? 'Volver a Libreta' : 'Ver en detalle'}
+                  </Button>
+
+                  <Button
+                    variant="contained"
+                    size="small"
+                    onClick={handleDescargarLibreta}
+                    disabled={!hijoActivo?.matricula_id || descargandoLibreta}
+                    startIcon={
+                      descargandoLibreta ? (
+                        <CircularProgress size={15} sx={{ color: isDark ? '#000' : '#fff' }} />
+                      ) : (
+                        <PictureAsPdfRoundedIcon sx={{ fontSize: 17 }} />
+                      )
+                    }
+                    sx={{
+                      flex: { xs: 1, sm: 'none' },
+                      minHeight: { xs: 38, sm: 34 },
+                      px: { xs: 1.5, sm: 2 },
+                      borderRadius: 2.5,
+                      textTransform: 'none',
+                      fontWeight: 800,
+                      fontSize: { xs: 12.5, sm: 13 },
+                      whiteSpace: 'nowrap',
+                      background: gradBg,
+                      color: isDark ? '#000' : '#fff',
+                      boxShadow: `0 4px 12px ${alpha(primary, 0.35)}`,
+                      transition: 'all 0.2s ease',
+                      '&:hover': {
+                        background: gradBg,
+                        filter: 'brightness(1.06)',
+                        transform: 'translateY(-1px)',
+                        boxShadow: `0 6px 16px ${alpha(primary, 0.45)}`,
+                      },
+                      '&.Mui-disabled': {
+                        opacity: 0.6,
+                        color: isDark ? '#000' : '#fff',
+                      },
+                    }}
+                  >
+                    {descargandoLibreta ? 'Generando...' : (
+                      <>
+                        <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>Descargar Libreta (PDF)</Box>
+                        <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>Descargar PDF</Box>
+                      </>
+                    )}
+                  </Button>
+
+                  <Tooltip title="Actualizar">
+                    <IconButton
+                      onClick={handleRefrescar}
+                      size="small"
+                      disabled={loadingLibreta || loadingBoletin}
+                      sx={{
+                        flexShrink: 0,
+                        width: { xs: 38, sm: 34 },
+                        height: { xs: 38, sm: 34 },
+                        bgcolor: isDark ? alpha('#fff', 0.05) : alpha('#000', 0.04),
+                        border: `1px solid ${isDark ? alpha('#fff', 0.08) : alpha('#000', 0.06)}`,
+                        borderRadius: '10px',
+                        '&:hover': { bgcolor: isDark ? alpha(primary, 0.15) : alpha(primary, 0.08), transform: 'rotate(180deg)' },
+                        transition: 'all 0.3s',
+                      }}
+                    >
+                      <RefreshRoundedIcon sx={{ fontSize: 16, color: primary }} />
+                    </IconButton>
+                  </Tooltip>
+                </Box>
               </Box>
             </Box>
 
             {/* Selector de hijo — solo si hay más de uno */}
             {hijos.length > 1 && (
-              <Box sx={{ mb: 2 }}>
+              <Box sx={{ mb: vistaDetalle ? 2 : 0 }}>
                 <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ mb: 1, display: 'block' }}>
                   Estudiante
                 </Typography>
@@ -380,44 +504,44 @@ export default function PadreNotasPage() {
               </Box>
             )}
 
-            {/* Selector de trimestre / general */}
-            <Box>
-              <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ mb: 1, display: 'block' }}>
-                Vista por Trimestre
-              </Typography>
-              <SelectorTrimestre
-                periodos={periodos}
-                tabActivo={tabActivo}
-                onChange={handleCambioTab}
-                isLoading={loadingPeriodos}
-                isDark={isDark}
-                primary={primary}
-                gradBg={gradBg}
-              />
-            </Box>
+            {/* Selector de trimestre — visible solo en modo "Ver en detalle" */}
+            {vistaDetalle && (
+              <Box sx={{ mt: 1 }}>
+                <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ mb: 1, display: 'block' }}>
+                  Seleccionar Trimestre (Detalle por {esInicial ? 'Indicadores' : 'Dimensiones'})
+                </Typography>
+                <SelectorTrimestre
+                  periodos={periodos}
+                  periodoIdActivo={periodoDetalleId}
+                  onChange={handleCambioTrimestre}
+                  isLoading={loadingPeriodos}
+                  isDark={isDark}
+                  primary={primary}
+                  gradBg={gradBg}
+                />
+              </Box>
+            )}
           </Box>
         </Fade>
 
-        {/* ── CONTENIDO: BOLETÍN TRIMESTRAL, GENERAL O INICIAL CUALITATIVO ── */}
-        <Fade in timeout={700}>
-          <Box sx={{ animation: `${fadeSlideUp} 0.5s ease-out 0.15s both`, pb: 6 }}>
-            {esInicial && hijoActivo ? (
+        {/* ── CONTENIDO: LIBRETA ESCOLAR (por defecto) o VISTA DETALLADA ── */}
+        <Fade in timeout={600} key={vistaDetalle ? 'detalle' : 'libreta'}>
+          <Box sx={{ animation: `${fadeSlideUp} 0.45s ease-out both`, pb: 6 }}>
+            {!vistaDetalle ? (
+              <VistaLibretaEscolar
+                libreta={libreta}
+                isLoading={loadingLibreta || loadingHijo}
+                onVerDetalle={handleToggleDetalle}
+                onDescargarPDF={handleDescargarLibreta}
+                descargandoPDF={descargandoLibreta}
+              />
+            ) : esInicial && hijoActivo ? (
               <BoletinCualitativoInicial
                 matriculaId={hijoActivo.matricula_id}
-                periodoId={tabActivo === 'anual' ? (periodoActivo?.id || periodos[0]?.id || 1) : tabActivo}
-                periodoNombre={periodos.find(p => p.id === (tabActivo === 'anual' ? (periodoActivo?.id || periodos[0]?.id || 1) : tabActivo))?.nombre || 'Primer Trimestre'}
+                periodoId={periodoDetalleId ?? periodoActivo?.id ?? periodos[0]?.id ?? 1}
+                periodoNombre={periodoDetalleNombre}
                 estudianteNombre={`${hijoActivo.nombres} ${hijoActivo.apellidos}`.trim()}
                 gradoNombre={hijoActivo.grado_nombre || 'Educación Inicial'}
-              />
-            ) : tabActivo === 'anual' ? (
-              <BoletinGeneralAnual
-                materiasAnuales={materiasAnuales}
-                periodos={periodos}
-                isLoading={loadingAnual || loadingHijo}
-                promedioGeneral={promedioGeneralAnual}
-                aprobadas={aprobadasAnual}
-                reprobadas={reprobadasAnual}
-                sinNota={sinNotaAnual}
               />
             ) : (
               <BoletinNotas
@@ -428,7 +552,7 @@ export default function PadreNotasPage() {
                 sinNota={sinNota}
                 promedio={promedio}
                 matriculaId={hijoActivo?.matricula_id ?? null}
-                periodoEvaluacionId={periodoIdSeleccionado}
+                periodoEvaluacionId={periodoDetalleId}
               />
             )}
           </Box>

@@ -117,3 +117,72 @@ export interface FiltrosNotasPadre {
   periodo_evaluacion_id: number | null;
   grado_materia_id?: number | null; // para ver detalle de una materia específica
 }
+
+// =============================================
+// LIBRETA ESCOLAR ELECTRÓNICA (VISTA PADRE)
+// =============================================
+
+export interface MateriaLibretaItem {
+  nombre: string;
+  codigo: string;
+  ordenOficial: number;
+  t1: number;
+  t2: number;
+  t3: number;
+  tiene1: boolean;
+  tiene2: boolean;
+  tiene3: boolean;
+  tieneTodos: boolean;
+  notaMinima: number;
+  aprobadoAnual: boolean | null;
+  promedioNumeral: number;
+  promedioLiteral: string;
+}
+
+export interface CampoLibretaGrupo {
+  key: string;
+  titulo: string;
+  orden: number;
+  materias: MateriaLibretaItem[];
+}
+
+export interface MateriaApoyoItem {
+  nombre: string;
+  codigo: string;
+  campo: string;
+  t1: number;
+  t2: number;
+  t3: number;
+  tiene1: boolean;
+  tiene2: boolean;
+  tiene3: boolean;
+  tieneTodos: boolean;
+  promedioNumeral: number;
+  promedioLiteral: string;
+}
+
+export interface LibretaResumen {
+  trimestresPublicados?: number;
+  totalMaterias?: number;
+  trimestresConNota?: number;
+  promedioActual?: number | null;
+  aprobadas?: number;
+  reprobadas?: number;
+  sinNota?: number;
+}
+
+export interface LibretaEscolarData {
+  nivelTipo: 'inicial' | 'primaria' | 'secundaria';
+  gestion: string;
+  turno: string;
+  codigoRude: string;
+  nombreCompleto: string;
+  anioEscolaridad: string;
+  codigoBarras?: string;
+  informes?: Record<number, string>;
+  informeAnual?: string;
+  camposAgrupados?: CampoLibretaGrupo[];
+  informePromocion?: string;
+  materiasApoyo: MateriaApoyoItem[];
+  resumen: LibretaResumen;
+}
