@@ -15,6 +15,9 @@ import {
   ObservacionPedagogica,
   HistorialObservacion,
   AcuseReciboPadre,
+  PadresWhatsAppResponse,
+  NotificarWhatsAppDTO,
+  ResultadoNotificacionWhatsApp,
 } from '@/types/seguimientoPedagogicoTypes';
 
 // =============================================
@@ -72,8 +75,32 @@ export const observacionService = {
 
   async crear(
     data: CrearObservacionDTO
-  ): Promise<{ success: boolean; message: string; data: { observacion: ObservacionPedagogica } }> {
+  ): Promise<{
+    success: boolean;
+    message: string;
+    data: {
+      observacion: ObservacionPedagogica;
+      whatsapp?: ResultadoNotificacionWhatsApp;
+    };
+  }> {
     const response = await api.post('/seguimiento/observaciones', data);
+    return response.data;
+  },
+
+  async obtenerPadresWhatsApp(matricula_id: number): Promise<PadresWhatsAppResponse> {
+    const response = await api.get(`/seguimiento/matricula/${matricula_id}/padres-whatsapp`);
+    return response.data;
+  },
+
+  async notificarWhatsApp(
+    observacion_id: number,
+    data: NotificarWhatsAppDTO = {}
+  ): Promise<{
+    success: boolean;
+    message: string;
+    data: ResultadoNotificacionWhatsApp;
+  }> {
+    const response = await api.post(`/seguimiento/observaciones/${observacion_id}/notificar-whatsapp`, data);
     return response.data;
   },
 

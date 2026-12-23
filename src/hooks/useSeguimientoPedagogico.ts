@@ -14,6 +14,9 @@ import {
   CrearObservacionDTO,
   ActualizarObservacionDTO,
   Paginacion,
+  PadreWhatsAppInfo,
+  NotificarWhatsAppDTO,
+  ResultadoNotificacionWhatsApp,
 } from '@/types/seguimientoPedagogicoTypes';
 
 // =============================================
@@ -303,15 +306,30 @@ export const useResumenPorAsignacion = () => {
 // Maneja el estado del formulario, incluyendo
 // la selección de plantilla como punto de partida.
 
-export const useCrearObservacion = (onExito?: () => void) => {
+export const useCrearObservacion = (onExito?: (mensaje?: string) => void) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const crear = useCallback(async (data: CrearObservacionDTO): Promise<boolean> => {
     setIsSubmitting(true);
     try {
-      await observacionService.crear(data);
-      toast.success('Observación registrada exitosamente');
-      onExito?.();
+      const res = await observacionService.crear(data);
+      const wa = res.data?.whatsapp;
+
+      if (data.notificar_whatsapp && wa) {
+        if (wa.success && wa.fallidos === 0) {
+          toast.success(res.message || 'Observación registrada y enviada por WhatsApp');
+          onExito?.(res.message || 'Observación registrada y enviada por WhatsApp');
+        } else if (wa.success && wa.fallidos > 0) {
+          toast.success(res.message);
+          onExito?.(res.message);
+        } else {
+          toast.error(wa.message || 'Observación guardada, pero no se pudo enviar por WhatsApp');
+          onExito?.(res.message || 'Observación registrada, pero no se pudo enviar por WhatsApp');
+        }
+      } else {
+        toast.success('Observación registrada exitosamente');
+        onExito?.('Observación registrada exitosamente');
+      }
       return true;
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Error al registrar observación');
@@ -322,6 +340,83 @@ export const useCrearObservacion = (onExito?: () => void) => {
   }, [onExito]);
 
   return { crear, isSubmitting };
+};
+
+// =============================================
+// HOOK: PADRES/TUTORES CON WHATSAPP
+// =============================================
+
+export const usePadresWhatsApp = (matriculaId: number | null, enabled = true) => {
+  const [padres, setPadres] = useState<PadreWhatsAppInfo[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const cargar = useCallback(async () => {
+    if (!matriculaId || !enabled) {
+      setPadres([]);
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const res = await observacionService.obtenerPadresWhatsApp(matriculaId);
+      setPadres(res.data?.padres ?? []);
+    } catch {
+      setPadres([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [matriculaId, enabled]);
+
+  useEffect(() => {
+    cargar();
+  }, [cargar]);
+
+  const padresNotificables = padres.filter(p => p.puede_notificar);
+
+  return {
+    padres,
+    padresNotificables,
+    tieneWhatsApp: padresNotificables.length > 0,
+    isLoading,
+    refrescar: cargar,
+  };
+};
+
+// =============================================
+// HOOK: NOTIFICAR OBSERVACIÓN POR WHATSAPP
+// =============================================
+
+export const useNotificarWhatsApp = (onExito?: (res: ResultadoNotificacionWhatsApp) => void) => {
+  const [isSending, setIsSending] = useState(false);
+
+  const notificar = useCallback(async (
+    observacionId: number,
+    data: NotificarWhatsAppDTO = {}
+  ): Promise<ResultadoNotificacionWhatsApp | null> => {
+    setIsSending(true);
+    try {
+      const res = await observacionService.notificarWhatsApp(observacionId, data);
+      const resultado = res.data;
+      if (resultado.success) {
+        toast.success(res.message || 'Notificación enviada por WhatsApp');
+        onExito?.(resultado);
+      } else {
+        toast.error(res.message || 'No se pudo enviar por WhatsApp');
+      }
+      return resultado;
+    } catch (error: any) {
+      const dataErr = error.response?.data;
+      const msg = dataErr?.message || 'Error al enviar notificación por WhatsApp';
+      toast.error(msg);
+      if (dataErr?.data && typeof dataErr.data.enviados === 'number') {
+        return dataErr.data as ResultadoNotificacionWhatsApp;
+      }
+      return null;
+    } finally {
+      setIsSending(false);
+    }
+  }, [onExito]);
+
+  return { notificar, isSending };
 };
 
 // =============================================

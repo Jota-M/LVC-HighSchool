@@ -120,8 +120,8 @@ export default function DocenteSeguimientoPage() {
     setEstudianteSeleccionado(null);
   }, []);
 
-  const handleObservacionGuardada = useCallback(() => {
-    showSnack('✅ Observación registrada exitosamente', 'success');
+  const handleObservacionGuardada = useCallback((mensaje?: string) => {
+    showSnack(mensaje ? `✅ ${mensaje}` : '✅ Observación registrada exitosamente', 'success');
     refrescarResumen();
   }, [refrescarResumen]);
 

@@ -24,6 +24,7 @@ import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import SchoolIcon from '@mui/icons-material/School';
 import CalendarTodayIcon from '@mui/icons-material/CalendarToday';
 import PsychologyIcon from '@mui/icons-material/Psychology';
+import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import { keyframes } from '@mui/system';
 
 import {
@@ -31,7 +32,9 @@ import {
   useCatalogoObservacion,
   useCrearObservacion,
   useCambiarVisibilidad,
+  usePadresWhatsApp,
 } from '@/hooks/useSeguimientoPedagogico';
+import ModalNotificarWhatsAppObservacion from '@/components/docente/seguimiento/ModalNotificarWhatsAppObservacion';
 import {
   ResumenEstudianteAsignacion,
   LineaTiempoItem,
@@ -72,12 +75,13 @@ const NivelChip: React.FC<{ nivel: NivelRelevancia }> = ({ nivel }) => {
 interface LineaTiempoItemCardProps {
   item: LineaTiempoItem;
   onToggleVisibilidad: (id: number, visible: boolean) => Promise<boolean>;
+  onNotificarWhatsApp: (item: LineaTiempoItem) => void;
   isSubmitting: boolean;
   brand: string;
 }
 
 const LineaTiempoItemCard: React.FC<LineaTiempoItemCardProps> = ({
-  item, onToggleVisibilidad, isSubmitting, brand,
+  item, onToggleVisibilidad, onNotificarWhatsApp, isSubmitting, brand,
 }) => {
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
@@ -120,25 +124,51 @@ const LineaTiempoItemCard: React.FC<LineaTiempoItemCardProps> = ({
             <NivelChip nivel={item.nivel_relevancia} />
           </Stack>
 
-          <Tooltip title={item.visible_para_padre ? 'Ocultar al padre' : 'Publicar al padre'}>
-            <IconButton
-              size="small"
-              disabled={isSubmitting}
-              onClick={() => onToggleVisibilidad(item.observacion_id, !item.visible_para_padre)}
-              sx={{
-                width: 26, height: 26,
-                color: item.visible_para_padre ? '#16a34a' : 'text.disabled',
-                '&:hover': {
-                  bgcolor: item.visible_para_padre ? alpha('#16a34a', 0.1) : alpha('#000', 0.05),
-                },
-              }}
-            >
-              {item.visible_para_padre
-                ? <VisibilityIcon sx={{ fontSize: 14 }} />
-                : <VisibilityOffIcon sx={{ fontSize: 14 }} />
+          <Stack direction="row" spacing={0.5} alignItems="center">
+            <Tooltip
+              title={
+                item.notificado_whatsapp
+                  ? 'Volver a enviar por WhatsApp al padre'
+                  : 'Notificar por WhatsApp al padre'
               }
-            </IconButton>
-          </Tooltip>
+            >
+              <IconButton
+                size="small"
+                disabled={isSubmitting}
+                onClick={() => onNotificarWhatsApp(item)}
+                sx={{
+                  width: 26, height: 26,
+                  color: '#16a34a',
+                  bgcolor: item.notificado_whatsapp ? alpha('#25D366', 0.14) : 'transparent',
+                  '&:hover': {
+                    bgcolor: alpha('#25D366', 0.18),
+                  },
+                }}
+              >
+                <WhatsAppIcon sx={{ fontSize: 15 }} />
+              </IconButton>
+            </Tooltip>
+
+            <Tooltip title={item.visible_para_padre ? 'Ocultar al padre' : 'Publicar al padre'}>
+              <IconButton
+                size="small"
+                disabled={isSubmitting}
+                onClick={() => onToggleVisibilidad(item.observacion_id, !item.visible_para_padre)}
+                sx={{
+                  width: 26, height: 26,
+                  color: item.visible_para_padre ? '#16a34a' : 'text.disabled',
+                  '&:hover': {
+                    bgcolor: item.visible_para_padre ? alpha('#16a34a', 0.1) : alpha('#000', 0.05),
+                  },
+                }}
+              >
+                {item.visible_para_padre
+                  ? <VisibilityIcon sx={{ fontSize: 14 }} />
+                  : <VisibilityOffIcon sx={{ fontSize: 14 }} />
+                }
+              </IconButton>
+            </Tooltip>
+          </Stack>
         </Box>
 
         {/* Descripción */}
@@ -172,6 +202,34 @@ const LineaTiempoItemCard: React.FC<LineaTiempoItemCardProps> = ({
               Pendiente de lectura
             </Typography>
           )}
+
+          {item.notificado_whatsapp && (
+            <Tooltip
+              title={
+                item.ultimo_envio_whatsapp
+                  ? `Último envío: ${formatDate(item.ultimo_envio_whatsapp, { day: '2-digit', month: 'short', year: 'numeric' })}`
+                  : 'Enviado por WhatsApp'
+              }
+            >
+              <Chip
+                size="small"
+                icon={<WhatsAppIcon sx={{ fontSize: '12px !important', color: '#16a34a !important' }} />}
+                label={
+                  (item.total_envios_whatsapp ?? 0) > 1
+                    ? `WhatsApp (${item.total_envios_whatsapp})`
+                    : 'WhatsApp enviado'
+                }
+                sx={{
+                  height: 19,
+                  fontSize: '0.62rem',
+                  fontWeight: 700,
+                  bgcolor: alpha('#25D366', 0.12),
+                  color: '#16a34a',
+                  border: `1px solid ${alpha('#16a34a', 0.25)}`,
+                }}
+              />
+            </Tooltip>
+          )}
         </Stack>
       </CardContent>
     </Card>
@@ -186,7 +244,9 @@ interface FormNuevaObsProps {
   matriculaId: number;
   asignacionId: number;
   periodoId: number;
-  onExito: () => void;
+  cantidadTutoresWhatsApp: number;
+  loadingPadres: boolean;
+  onExito: (mensaje?: string) => void;
   onCancelar: () => void;
   brand: string;
   brandDim: string;
@@ -195,7 +255,9 @@ interface FormNuevaObsProps {
 }
 
 const FormNuevaObservacion: React.FC<FormNuevaObsProps> = ({
-  matriculaId, asignacionId, periodoId, onExito, onCancelar,
+  matriculaId, asignacionId, periodoId,
+  cantidadTutoresWhatsApp, loadingPadres,
+  onExito, onCancelar,
   brand, brandDim, brandBorder, fieldSx,
 }) => {
   const theme = useTheme();
@@ -209,10 +271,12 @@ const FormNuevaObservacion: React.FC<FormNuevaObsProps> = ({
   const [descripcion, setDescripcion] = useState('');
   const [fechaOcurrencia, setFechaOcurrencia] = useState(new Date().toISOString().split('T')[0]);
   const [visiblePadre, setVisiblePadre] = useState(false);
+  const [notificarWhatsApp, setNotificarWhatsApp] = useState(false);
   const [mostrarPlantillas, setMostrarPlantillas] = useState(false);
   const [plantillaId, setPlantillaId] = useState<number | undefined>();
 
   const plantillas = categoriaId ? plantillasPorCategoria(categoriaId as number) : [];
+  const puedeEnviarWhatsApp = cantidadTutoresWhatsApp > 0;
 
   const handlePlantilla = (p: PlantillaObservacion) => {
     setDescripcion(p.texto);
@@ -222,6 +286,15 @@ const FormNuevaObservacion: React.FC<FormNuevaObsProps> = ({
   };
 
   const valido = !!(categoriaId && descripcion.trim());
+
+  const handleToggleWhatsApp = () => {
+    if (!puedeEnviarWhatsApp) return;
+    setNotificarWhatsApp(prev => {
+      const next = !prev;
+      if (next) setVisiblePadre(true);
+      return next;
+    });
+  };
 
   const handleGuardar = async () => {
     if (!valido) return;
@@ -233,8 +306,9 @@ const FormNuevaObservacion: React.FC<FormNuevaObsProps> = ({
       nivel_relevancia: nivelRelevancia,
       descripcion: descripcion.trim(),
       fecha_ocurrencia: fechaOcurrencia,
-      visible_para_padre: visiblePadre,
+      visible_para_padre: visiblePadre || notificarWhatsApp,
       plantilla_id: plantillaId,
+      notificar_whatsapp: notificarWhatsApp,
     });
   };
 
@@ -366,7 +440,13 @@ const FormNuevaObservacion: React.FC<FormNuevaObsProps> = ({
       {/* Visibilidad */}
       <Card
         variant="outlined"
-        onClick={() => setVisiblePadre(v => !v)}
+        onClick={() => {
+          setVisiblePadre(v => {
+            const next = !v;
+            if (!next && notificarWhatsApp) setNotificarWhatsApp(false);
+            return next;
+          });
+        }}
         sx={{
           borderRadius: '10px',
           cursor: 'pointer',
@@ -394,6 +474,43 @@ const FormNuevaObservacion: React.FC<FormNuevaObsProps> = ({
         </Box>
       </Card>
 
+      {/* Notificar por WhatsApp */}
+      <Card
+        variant="outlined"
+        onClick={handleToggleWhatsApp}
+        sx={{
+          borderRadius: '10px',
+          cursor: puedeEnviarWhatsApp ? 'pointer' : 'not-allowed',
+          opacity: puedeEnviarWhatsApp || loadingPadres ? 1 : 0.6,
+          border: notificarWhatsApp ? '1.5px solid #25D366' : `1px solid ${alpha('#25D366', 0.28)}`,
+          bgcolor: notificarWhatsApp ? alpha('#25D366', 0.1) : 'transparent',
+          p: 1.5,
+          transition: 'all 0.2s',
+        }}
+      >
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+          <Box>
+            <Typography variant="body2" fontWeight={700} sx={{ lineHeight: 1.3 }}>
+              Notificar por WhatsApp al padre
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              {loadingPadres
+                ? 'Verificando tutores con WhatsApp...'
+                : puedeEnviarWhatsApp
+                  ? `${cantidadTutoresWhatsApp} tutor${cantidadTutoresWhatsApp > 1 ? 'es' : ''} con número válido`
+                  : 'Sin número de celular/WhatsApp registrado'}
+            </Typography>
+          </Box>
+          <WhatsAppIcon
+            sx={{
+              color: notificarWhatsApp ? '#16a34a' : puedeEnviarWhatsApp ? alpha('#16a34a', 0.6) : 'text.disabled',
+              fontSize: 22,
+              flexShrink: 0,
+            }}
+          />
+        </Box>
+      </Card>
+
       {/* Acciones */}
       <Stack direction="row" spacing={1.5} justifyContent="flex-end">
         <Button
@@ -415,20 +532,32 @@ const FormNuevaObservacion: React.FC<FormNuevaObsProps> = ({
           size="small"
           disabled={!valido || isSubmitting}
           onClick={handleGuardar}
+          startIcon={!isSubmitting && notificarWhatsApp ? <WhatsAppIcon sx={{ fontSize: 16 }} /> : undefined}
           sx={{
             borderRadius: '10px',
             textTransform: 'none',
             fontWeight: 700,
-            background: brand,
-            color: useTheme().palette.mode === 'dark' ? '#000' : '#fff',
-            boxShadow: valido ? `0 4px 16px ${alpha(brand, 0.4)}` : 'none',
-            '&:hover': { boxShadow: `0 6px 20px ${alpha(brand, 0.5)}` },
-            '&.Mui-disabled': { opacity: 0.35, background: brand, color: useTheme().palette.mode === 'dark' ? '#000' : '#fff' },
+            background: notificarWhatsApp ? '#16a34a' : brand,
+            color: notificarWhatsApp ? '#fff' : (isDark ? '#000' : '#fff'),
+            boxShadow: valido
+              ? `0 4px 16px ${alpha(notificarWhatsApp ? '#16a34a' : brand, 0.4)}`
+              : 'none',
+            '&:hover': {
+              bgcolor: notificarWhatsApp ? '#15803d' : undefined,
+              boxShadow: `0 6px 20px ${alpha(notificarWhatsApp ? '#16a34a' : brand, 0.5)}`,
+            },
+            '&.Mui-disabled': {
+              opacity: 0.35,
+              background: notificarWhatsApp ? '#16a34a' : brand,
+              color: notificarWhatsApp ? '#fff' : (isDark ? '#000' : '#fff'),
+            },
           }}
         >
           {isSubmitting
-            ? <><CircularProgress size={14} color="inherit" sx={{ mr: 1 }} />Guardando...</>
-            : 'Guardar observación'
+            ? <><CircularProgress size={14} color="inherit" sx={{ mr: 1 }} />{notificarWhatsApp ? 'Guardando y enviando...' : 'Guardando...'}</>
+            : notificarWhatsApp
+              ? 'Guardar y notificar'
+              : 'Guardar observación'
           }
         </Button>
       </Stack>
@@ -446,7 +575,7 @@ interface DrawerObservacionesEstudianteProps {
   asignacionId: number;
   periodoId: number;
   onClose: () => void;
-  onObservacionGuardada?: () => void;
+  onObservacionGuardada?: (mensaje?: string) => void;
 }
 
 const DrawerObservacionesEstudiante: React.FC<DrawerObservacionesEstudianteProps> = ({
@@ -481,15 +610,22 @@ const DrawerObservacionesEstudiante: React.FC<DrawerObservacionesEstudianteProps
 
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
   const [filtroNivel, setFiltroNivel] = useState<NivelRelevancia | 'todos'>('todos');
+  const [obsParaWhatsApp, setObsParaWhatsApp] = useState<LineaTiempoItem | null>(null);
 
   const { observaciones, isLoading, conteos, cargar, refrescar } = useLineaTiempo();
   const { publicar, ocultar, isSubmitting: submittingVis } = useCambiarVisibilidad(refrescar);
+  const {
+    padres,
+    padresNotificables,
+    isLoading: loadingPadres,
+  } = usePadresWhatsApp(estudiante?.matricula_id ?? null, open);
 
   useEffect(() => {
     if (open && estudiante) {
       cargar({ matricula_id: estudiante.matricula_id, periodo_academico_id: periodoId });
       setMostrarFormulario(false);
       setFiltroNivel('todos');
+      setObsParaWhatsApp(null);
     }
   }, [open, estudiante?.matricula_id]);
 
@@ -728,10 +864,12 @@ const DrawerObservacionesEstudiante: React.FC<DrawerObservacionesEstudianteProps
                   matriculaId={estudiante.matricula_id}
                   asignacionId={asignacionId}
                   periodoId={periodoId}
-                  onExito={() => {
+                  cantidadTutoresWhatsApp={padresNotificables.length}
+                  loadingPadres={loadingPadres}
+                  onExito={(mensaje) => {
                     setMostrarFormulario(false);
                     refrescar();
-                    onObservacionGuardada?.();
+                    onObservacionGuardada?.(mensaje);
                   }}
                   onCancelar={() => setMostrarFormulario(false)}
                   brand={brand}
@@ -823,6 +961,7 @@ const DrawerObservacionesEstudiante: React.FC<DrawerObservacionesEstudianteProps
                 key={item.observacion_id}
                 item={item}
                 onToggleVisibilidad={handleToggleVisibilidad}
+                onNotificarWhatsApp={setObsParaWhatsApp}
                 isSubmitting={submittingVis}
                 brand={brand}
               />
@@ -830,6 +969,24 @@ const DrawerObservacionesEstudiante: React.FC<DrawerObservacionesEstudianteProps
           )}
         </Box>
       </DialogContent>
+
+      {/* ── MODAL WHATSAPP ── */}
+      <ModalNotificarWhatsAppObservacion
+        open={Boolean(obsParaWhatsApp)}
+        onClose={() => setObsParaWhatsApp(null)}
+        observacion={obsParaWhatsApp}
+        estudianteNombre={
+          estudiante
+            ? `${estudiante.estudiante_nombres} ${estudiante.estudiante_apellidos}`.trim()
+            : ''
+        }
+        padres={padres}
+        loadingPadres={loadingPadres}
+        onEnviado={(res) => {
+          refrescar();
+          onObservacionGuardada?.(res.message);
+        }}
+      />
 
       {/* ── FOOTER ── */}
       <Box

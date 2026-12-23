@@ -115,6 +115,9 @@ export interface LineaTiempoItem {
   acuse_leido: boolean;
   fecha_lectura?: string | null;
   comentario_padre?: string | null;
+  notificado_whatsapp?: boolean;
+  total_envios_whatsapp?: number;
+  ultimo_envio_whatsapp?: string | null;
 }
 
 // Resumen por asignación docente (stored procedure)
@@ -145,6 +148,47 @@ export interface CrearObservacionDTO {
   descripcion: string;
   fecha_ocurrencia?: string;
   plantilla_id?: number;
+  visible_para_padre?: boolean;
+  notificar_whatsapp?: boolean;
+  padre_ids?: number[];
+  mensaje_adicional_whatsapp?: string;
+}
+
+export interface PadreWhatsAppInfo {
+  padre_id: number;
+  nombre_completo: string;
+  parentesco?: string | null;
+  celular?: string | null;
+  celular_raw?: string | null;
+  telefono_raw?: string | null;
+  es_tutor_principal: boolean;
+  prioridad_contacto: number;
+  recibe_notificaciones: boolean;
+  numero_normalizado: string | null;
+  puede_notificar: boolean;
+}
+
+export interface NotificarWhatsAppDTO {
+  padre_ids?: number[];
+  mensaje_adicional?: string;
+  publicar_para_padre?: boolean;
+}
+
+export interface ResultadoEnvioWhatsAppPadre {
+  padre_id: number;
+  nombre_completo: string;
+  celular: string;
+  success: boolean;
+  error: string | null;
+}
+
+export interface ResultadoNotificacionWhatsApp {
+  success: boolean;
+  total_destinatarios: number;
+  enviados: number;
+  fallidos: number;
+  resultados: ResultadoEnvioWhatsAppPadre[];
+  message: string;
   visible_para_padre?: boolean;
 }
 
@@ -228,6 +272,11 @@ export interface CategoriasResponse {
 export interface PlantillasResponse {
   success: boolean;
   data: { plantillas: PlantillaObservacion[] };
+}
+
+export interface PadresWhatsAppResponse {
+  success: boolean;
+  data: { padres: PadreWhatsAppInfo[] };
 }
 
 // ============================================
