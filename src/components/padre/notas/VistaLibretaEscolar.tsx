@@ -21,6 +21,7 @@ import AutoStoriesRoundedIcon from '@mui/icons-material/AutoStoriesRounded';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import ExpandLessRoundedIcon from '@mui/icons-material/ExpandLessRounded';
+import SubdirectoryArrowRightRoundedIcon from '@mui/icons-material/SubdirectoryArrowRightRounded';
 
 import type { LibretaEscolarData, MateriaFusionInfo } from '@/types/padreNotasTypes';
 
@@ -94,7 +95,7 @@ const NotaPill: React.FC<{
     return (
       <Typography
         variant="body2"
-        fontWeight={destacado ? 800 : 600}
+        fontWeight={destacado ? 500 : 400}
         sx={{
           color: isDark ? alpha('#fff', 0.28) : alpha('#000', 0.28),
           fontSize: destacado ? 13.5 : 13,
@@ -122,7 +123,7 @@ const NotaPill: React.FC<{
           : alpha(color, isDark ? 0.16 : 0.1),
         border: `1px solid ${alpha(color, destacado ? 0.45 : 0.28)}`,
         color: isDark ? alpha(color, 1) : color,
-        fontWeight: 900,
+        fontWeight: destacado ? 700 : 600,
         fontSize: destacado ? 13.5 : 12.5,
         fontVariantNumeric: 'tabular-nums',
         lineHeight: 1,
@@ -134,65 +135,51 @@ const NotaPill: React.FC<{
 };
 
 // ──────────────────────────────────────────────
-// DESGLOSE DISCRETO DE FUSIÓN (SOLO EN PANTALLA)
+// NOTA DISCRETA DE COMPONENTE (SUB-FILA FUSIÓN)
 // ──────────────────────────────────────────────
-const FusionBreakdownLine: React.FC<{ fusion?: MateriaFusionInfo | null; isDark: boolean }> = ({
-  fusion,
+const NotaComponenteCell: React.FC<{ nota: number | null | undefined; isDark: boolean }> = ({
+  nota,
   isDark,
 }) => {
-  if (!fusion || !fusion.componentes || fusion.componentes.length === 0) return null;
-
-  // Buscar el trimestre más reciente con al menos una nota registrada
-  const triReciente = [3, 2, 1].find((tri) =>
-    fusion.componentes.some((c) => {
-      const val = tri === 1 ? c.t1 : tri === 2 ? c.t2 : c.t3;
-      return val !== null && val !== undefined;
-    })
-  );
-
-  const resumenTexto = fusion.componentes
-    .map((c) => {
-      const val = triReciente === 1 ? c.t1 : triReciente === 2 ? c.t2 : triReciente === 3 ? c.t3 : null;
-      return val !== null && val !== undefined
-        ? `${c.nombre} ${val} (${c.porcentaje}%)`
-        : `${c.nombre} (${c.porcentaje}%)`;
-    })
-    .join(' + ');
-
-  const triIncompleto = [3, 2, 1].find((tri) => fusion.incompleta?.[tri]);
-  const faltantes = triIncompleto ? fusion.faltantes?.[triIncompleto] ?? [] : [];
-
-  return (
-    <Box sx={{ mt: 0.45 }}>
+  if (nota === null || nota === undefined) {
+    return (
       <Typography
         variant="caption"
         sx={{
-          display: 'block',
-          fontSize: 10.2,
-          lineHeight: 1.3,
-          color: isDark ? alpha('#fff', 0.55) : alpha('#000', 0.55),
-          fontWeight: 500,
+          color: isDark ? alpha('#fff', 0.25) : alpha('#000', 0.28),
+          fontWeight: 400,
+          fontSize: 11.5,
         }}
       >
-        {triReciente ? `T${triReciente}: ` : 'Compuesta: '}
-        {resumenTexto}
+        —
       </Typography>
-      {triIncompleto && faltantes.length > 0 && (
-        <Typography
-          variant="caption"
-          sx={{
-            display: 'inline-block',
-            mt: 0.25,
-            fontSize: 9.8,
-            fontWeight: 700,
-            color: '#f59e0b',
-          }}
-        >
-          T{triIncompleto} pendiente: falta nota de {faltantes.join(', ')}
-        </Typography>
-      )}
-    </Box>
+    );
+  }
+
+  const color = getNotaColor(nota);
+  return (
+    <Typography
+      variant="caption"
+      sx={{
+        fontSize: 12,
+        fontWeight: 500,
+        color: isDark ? alpha(color, 0.92) : color,
+        fontVariantNumeric: 'tabular-nums',
+      }}
+    >
+      {nota}
+    </Typography>
   );
+};
+
+// Aviso breve si algún trimestre fusionado está pendiente por falta de componente
+const getAvisoIncompleto = (fusion?: MateriaFusionInfo | null): string | null => {
+  if (!fusion) return null;
+  const triIncompleto = [3, 2, 1].find((tri) => fusion.incompleta?.[tri]);
+  if (!triIncompleto) return null;
+  const faltantes = fusion.faltantes?.[triIncompleto] ?? [];
+  if (faltantes.length === 0) return null;
+  return `T${triIncompleto} pendiente: falta nota de ${faltantes.join(', ')}`;
 };
 
 // ──────────────────────────────────────────────
@@ -206,7 +193,7 @@ const DatoEst: React.FC<{ label: string; value: string; align?: 'left' | 'right'
       variant="caption"
       sx={{
         fontSize: 10,
-        fontWeight: 800,
+        fontWeight: 600,
         letterSpacing: '0.06em',
         textTransform: 'uppercase',
         color: 'text.secondary',
@@ -218,7 +205,7 @@ const DatoEst: React.FC<{ label: string; value: string; align?: 'left' | 'right'
     </Typography>
     <Typography
       variant="body2"
-      fontWeight={800}
+      fontWeight={500}
       sx={{ fontSize: 13, color: 'text.primary', mt: 0.2 }}
     >
       {value || '—'}
@@ -295,9 +282,9 @@ const VistaLibretaEscolar: React.FC<Props> = ({
   const subHeadBg = isDark ? alpha('#fff', 0.025) : alpha(primary, 0.035);
 
   const thSx = {
-    fontWeight: 800,
+    fontWeight: 600,
     fontSize: 11.5,
-    letterSpacing: '0.03em',
+    letterSpacing: '0.02em',
     color: 'text.primary',
     borderColor: borderLine,
     borderStyle: 'solid',
@@ -362,19 +349,19 @@ const VistaLibretaEscolar: React.FC<Props> = ({
               <Box>
                 <Typography
                   variant="h6"
-                  fontWeight={900}
+                  fontWeight={700}
                   sx={{ lineHeight: 1.15, letterSpacing: '-0.01em' }}
                 >
                   Libreta Escolar Electrónica
                 </Typography>
                 <Typography
                   variant="body2"
-                  fontWeight={700}
+                  fontWeight={600}
                   sx={{ color: primary, lineHeight: 1.3 }}
                 >
                   {SUBTITULOS_NIVEL[libreta.nivelTipo]}
                 </Typography>
-                <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                <Typography variant="caption" color="text.secondary" fontWeight={400}>
                   81480256 - LA VOZ DE CRISTO · Distrito Potosí · Dependencia Privada
                 </Typography>
               </Box>
@@ -405,13 +392,13 @@ const VistaLibretaEscolar: React.FC<Props> = ({
                     minWidth: 0,
                   }}
                 >
-                  <Typography variant="caption" fontWeight={900} sx={{ color: rv.color, fontSize: 11, flexShrink: 0 }}>
+                  <Typography variant="caption" fontWeight={700} sx={{ color: rv.color, fontSize: 11, flexShrink: 0 }}>
                     {rv.codigo}
                   </Typography>
                   <Typography
                     variant="caption"
                     color="text.secondary"
-                    fontWeight={600}
+                    fontWeight={400}
                     noWrap
                     sx={{ fontSize: 10.5 }}
                   >
@@ -470,8 +457,8 @@ const VistaLibretaEscolar: React.FC<Props> = ({
           >
             <Typography
               variant="caption"
-              fontWeight={800}
-              sx={{ fontSize: 11.5, letterSpacing: '0.04em', color: 'text.primary' }}
+              fontWeight={600}
+              sx={{ fontSize: 11.5, letterSpacing: '0.03em', color: 'text.primary' }}
             >
               Evaluación (Ser, Saber, Hacer y Decidir)
             </Typography>
@@ -529,7 +516,7 @@ const VistaLibretaEscolar: React.FC<Props> = ({
                                   borderLeft: `3px solid ${campo.color}`,
                                 }}
                               >
-                                <Typography variant="caption" fontWeight={900} sx={{ display: 'block', fontSize: 10.5, color: 'text.primary', mb: 0.25 }}>
+                                <Typography variant="caption" fontWeight={600} sx={{ display: 'block', fontSize: 10.5, color: 'text.primary', mb: 0.25 }}>
                                   {campo.titulo}
                                 </Typography>
                                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: 10.2, lineHeight: 1.35 }}>
@@ -604,7 +591,7 @@ const VistaLibretaEscolar: React.FC<Props> = ({
                         cursor: 'pointer',
                       }}
                     >
-                      <Typography variant="caption" fontWeight={800} sx={{ fontSize: 11.5, color: 'text.primary' }}>
+                      <Typography variant="caption" fontWeight={600} sx={{ fontSize: 11.5, color: 'text.primary' }}>
                         Campos de Saberes y Conocimientos (4)
                       </Typography>
                       {verCamposInicial
@@ -616,7 +603,7 @@ const VistaLibretaEscolar: React.FC<Props> = ({
                       <Stack spacing={1.25} sx={{ p: 1.5 }}>
                         {CAMPOS_INICIAL.map((campo) => (
                           <Box key={campo.titulo} sx={{ pl: 1.1, borderLeft: `3px solid ${campo.color}` }}>
-                            <Typography variant="caption" fontWeight={900} sx={{ display: 'block', fontSize: 10.5, color: 'text.primary' }}>
+                            <Typography variant="caption" fontWeight={600} sx={{ display: 'block', fontSize: 10.5, color: 'text.primary' }}>
                               {campo.titulo}
                             </Typography>
                             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: 10.5, lineHeight: 1.35 }}>
@@ -652,7 +639,7 @@ const VistaLibretaEscolar: React.FC<Props> = ({
                             borderBottom: `1px solid ${borderLine}`,
                           }}
                         >
-                          <Typography variant="caption" fontWeight={900} sx={{ fontSize: 12, color: 'text.primary' }}>
+                          <Typography variant="caption" fontWeight={600} sx={{ fontSize: 12, color: 'text.primary' }}>
                             {etiqueta}
                           </Typography>
                           <Chip
@@ -661,7 +648,7 @@ const VistaLibretaEscolar: React.FC<Props> = ({
                             sx={{
                               height: 20,
                               fontSize: 10,
-                              fontWeight: 800,
+                              fontWeight: 600,
                               bgcolor: alpha(texto ? '#10b981' : '#9ca3af', isDark ? 0.2 : 0.12),
                               color: texto ? '#10b981' : 'text.secondary',
                               border: `1px solid ${alpha(texto ? '#10b981' : '#9ca3af', 0.3)}`,
@@ -761,115 +748,220 @@ const VistaLibretaEscolar: React.FC<Props> = ({
                       ) : (
                         camposAgrupados.map((grupo) => {
                           const campoColor = getCampoColor(grupo.titulo);
-                          return grupo.materias.map((mat, mIdx) => (
-                            <TableRow
-                              key={`${grupo.key}-${mat.codigo}-${mIdx}`}
-                              sx={{
-                                transition: 'background-color 0.15s ease',
-                                '&:hover': {
-                                  bgcolor: isDark ? alpha('#fff', 0.025) : alpha(primary, 0.025),
-                                },
-                              }}
-                            >
-                              {/* Celda combinada por Campo */}
-                              {mIdx === 0 && (
-                                <TableCell
-                                  rowSpan={grupo.materias.length}
+                          const totalFilasGrupo = grupo.materias.reduce(
+                            (acc, m) => acc + 1 + (m.fusion?.componentes?.length ?? 0),
+                            0
+                          );
+                          return grupo.materias.map((mat, mIdx) => {
+                            const componentes = mat.fusion?.componentes ?? [];
+                            const esCombinada = componentes.length > 0;
+                            const avisoIncompleto = getAvisoIncompleto(mat.fusion);
+
+                            return (
+                              <React.Fragment key={`${grupo.key}-${mat.codigo}-${mIdx}`}>
+                                <TableRow
                                   sx={{
-                                    borderColor: borderLine,
-                                    borderStyle: 'solid',
-                                    borderWidth: '1px',
-                                    borderLeft: `4px solid ${campoColor}`,
-                                    bgcolor: isDark ? alpha(campoColor, 0.06) : alpha(campoColor, 0.035),
-                                    verticalAlign: 'middle',
-                                    px: 1.5,
-                                    py: 1.25,
+                                    transition: 'background-color 0.15s ease',
+                                    '&:hover': {
+                                      bgcolor: isDark ? alpha('#fff', 0.025) : alpha(primary, 0.025),
+                                    },
                                   }}
                                 >
-                                  <Typography
-                                    variant="caption"
-                                    fontWeight={900}
+                                  {/* Celda combinada por Campo (incluye sub-filas de fusión) */}
+                                  {mIdx === 0 && (
+                                    <TableCell
+                                      rowSpan={totalFilasGrupo}
+                                      sx={{
+                                        borderColor: borderLine,
+                                        borderStyle: 'solid',
+                                        borderWidth: '1px',
+                                        borderLeft: `4px solid ${campoColor}`,
+                                        bgcolor: isDark ? alpha(campoColor, 0.06) : alpha(campoColor, 0.035),
+                                        verticalAlign: 'middle',
+                                        px: 1.5,
+                                        py: 1.25,
+                                      }}
+                                    >
+                                      <Typography
+                                        variant="caption"
+                                        fontWeight={600}
+                                        sx={{
+                                          fontSize: 11,
+                                          letterSpacing: '0.02em',
+                                          color: 'text.primary',
+                                          lineHeight: 1.35,
+                                        }}
+                                      >
+                                        {grupo.titulo}
+                                      </Typography>
+                                    </TableCell>
+                                  )}
+
+                                  {/* Área Curricular */}
+                                  <TableCell
                                     sx={{
-                                      fontSize: 11,
-                                      letterSpacing: '0.03em',
-                                      color: 'text.primary',
-                                      lineHeight: 1.35,
+                                      borderColor: borderLine,
+                                      borderStyle: 'solid',
+                                      borderWidth: '1px',
+                                      borderBottomStyle: esCombinada ? 'dashed' : 'solid',
+                                      px: 1.5,
+                                      py: 1.1,
                                     }}
                                   >
-                                    {grupo.titulo}
-                                  </Typography>
-                                </TableCell>
-                              )}
+                                    <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}>
+                                      <Typography variant="body2" fontWeight={500} sx={{ fontSize: 12.2, lineHeight: 1.3 }}>
+                                        {mat.nombre}
+                                      </Typography>
+                                      {esCombinada && (
+                                        <Chip
+                                          size="small"
+                                          label="Combinada"
+                                          sx={{
+                                            height: 18,
+                                            fontSize: 9.5,
+                                            fontWeight: 600,
+                                            bgcolor: alpha(primary, isDark ? 0.16 : 0.1),
+                                            color: primary,
+                                            border: `1px solid ${alpha(primary, 0.28)}`,
+                                            '& .MuiChip-label': { px: 0.8 },
+                                          }}
+                                        />
+                                      )}
+                                    </Box>
+                                    {avisoIncompleto && (
+                                      <Typography
+                                        variant="caption"
+                                        sx={{
+                                          display: 'block',
+                                          mt: 0.3,
+                                          fontSize: 10,
+                                          fontWeight: 500,
+                                          color: '#f59e0b',
+                                        }}
+                                      >
+                                        {avisoIncompleto}
+                                      </Typography>
+                                    )}
+                                  </TableCell>
 
-                              {/* Área Curricular */}
-                              <TableCell
-                                sx={{
-                                  borderColor: borderLine,
-                                  borderStyle: 'solid',
-                                  borderWidth: '1px',
-                                  px: 1.5,
-                                  py: 1.1,
-                                }}
-                              >
-                                <Typography variant="body2" fontWeight={700} sx={{ fontSize: 12, lineHeight: 1.3 }}>
-                                  {mat.nombre}
-                                </Typography>
-                                <FusionBreakdownLine fusion={mat.fusion} isDark={isDark} />
-                              </TableCell>
+                                  {/* 1er, 2do y 3er Trimestre */}
+                                  <TableCell align="center" sx={{ borderColor: borderLine, borderStyle: 'solid', borderWidth: '1px', borderBottomStyle: esCombinada ? 'dashed' : 'solid', py: 0.9 }}>
+                                    <NotaPill valor={mat.t1} tieneNota={mat.tiene1} isDark={isDark} />
+                                  </TableCell>
+                                  <TableCell align="center" sx={{ borderColor: borderLine, borderStyle: 'solid', borderWidth: '1px', borderBottomStyle: esCombinada ? 'dashed' : 'solid', py: 0.9 }}>
+                                    <NotaPill valor={mat.t2} tieneNota={mat.tiene2} isDark={isDark} />
+                                  </TableCell>
+                                  <TableCell align="center" sx={{ borderColor: borderLine, borderStyle: 'solid', borderWidth: '1px', borderBottomStyle: esCombinada ? 'dashed' : 'solid', py: 0.9 }}>
+                                    <NotaPill valor={mat.t3} tieneNota={mat.tiene3} isDark={isDark} />
+                                  </TableCell>
 
-                              {/* 1er, 2do y 3er Trimestre */}
-                              <TableCell align="center" sx={{ borderColor: borderLine, borderStyle: 'solid', borderWidth: '1px', py: 0.9 }}>
-                                <NotaPill valor={mat.t1} tieneNota={mat.tiene1} isDark={isDark} />
-                              </TableCell>
-                              <TableCell align="center" sx={{ borderColor: borderLine, borderStyle: 'solid', borderWidth: '1px', py: 0.9 }}>
-                                <NotaPill valor={mat.t2} tieneNota={mat.tiene2} isDark={isDark} />
-                              </TableCell>
-                              <TableCell align="center" sx={{ borderColor: borderLine, borderStyle: 'solid', borderWidth: '1px', py: 0.9 }}>
-                                <NotaPill valor={mat.t3} tieneNota={mat.tiene3} isDark={isDark} />
-                              </TableCell>
+                                  {/* Promedio Anual: Numeral */}
+                                  <TableCell
+                                    align="center"
+                                    sx={{
+                                      borderColor: borderLine,
+                                      borderStyle: 'solid',
+                                      borderWidth: '1px',
+                                      borderBottomStyle: esCombinada ? 'dashed' : 'solid',
+                                      py: 0.9,
+                                      bgcolor: isDark ? alpha('#fff', 0.015) : alpha(primary, 0.02),
+                                    }}
+                                  >
+                                    <NotaPill valor={mat.promedioNumeral} tieneNota={mat.tieneTodos} isDark={isDark} destacado />
+                                  </TableCell>
 
-                              {/* Promedio Anual: Numeral */}
-                              <TableCell
-                                align="center"
-                                sx={{
-                                  borderColor: borderLine,
-                                  borderStyle: 'solid',
-                                  borderWidth: '1px',
-                                  py: 0.9,
-                                  bgcolor: isDark ? alpha('#fff', 0.015) : alpha(primary, 0.02),
-                                }}
-                              >
-                                <NotaPill valor={mat.promedioNumeral} tieneNota={mat.tieneTodos} isDark={isDark} destacado />
-                              </TableCell>
+                                  {/* Promedio Anual: Literal */}
+                                  <TableCell
+                                    align="center"
+                                    sx={{
+                                      borderColor: borderLine,
+                                      borderStyle: 'solid',
+                                      borderWidth: '1px',
+                                      borderBottomStyle: esCombinada ? 'dashed' : 'solid',
+                                      px: 1,
+                                      py: 0.9,
+                                      bgcolor: isDark ? alpha('#fff', 0.015) : alpha(primary, 0.02),
+                                    }}
+                                  >
+                                    <Typography
+                                      variant="caption"
+                                      fontWeight={500}
+                                      sx={{
+                                        fontSize: mat.tieneTodos ? 11.2 : 12.5,
+                                        letterSpacing: mat.tieneTodos ? '0.02em' : '0.18em',
+                                        color: mat.tieneTodos
+                                          ? 'text.primary'
+                                          : isDark ? alpha('#fff', 0.3) : alpha('#000', 0.3),
+                                      }}
+                                    >
+                                      {mat.promedioLiteral}
+                                    </Typography>
+                                  </TableCell>
+                                </TableRow>
 
-                              {/* Promedio Anual: Literal */}
-                              <TableCell
-                                align="center"
-                                sx={{
-                                  borderColor: borderLine,
-                                  borderStyle: 'solid',
-                                  borderWidth: '1px',
-                                  px: 1,
-                                  py: 0.9,
-                                  bgcolor: isDark ? alpha('#fff', 0.015) : alpha(primary, 0.02),
-                                }}
-                              >
-                                <Typography
-                                  variant="caption"
-                                  fontWeight={mat.tieneTodos ? 800 : 700}
-                                  sx={{
-                                    fontSize: mat.tieneTodos ? 11.2 : 12.5,
-                                    letterSpacing: mat.tieneTodos ? '0.02em' : '0.18em',
-                                    color: mat.tieneTodos
-                                      ? 'text.primary'
-                                      : isDark ? alpha('#fff', 0.3) : alpha('#000', 0.3),
-                                  }}
-                                >
-                                  {mat.promedioLiteral}
-                                </Typography>
-                              </TableCell>
-                            </TableRow>
-                          ));
+                                {/* Sub-filas visibles con la nota individual de cada componente */}
+                                {componentes.map((comp, cIdx) => {
+                                  const esUltimoComp = cIdx === componentes.length - 1;
+                                  const subBg = isDark ? alpha('#fff', 0.018) : alpha(primary, 0.022);
+                                  const subCellSx = {
+                                    borderColor: borderLine,
+                                    borderStyle: 'solid' as const,
+                                    borderWidth: '1px',
+                                    borderTopStyle: 'dashed' as const,
+                                    borderBottomStyle: esUltimoComp ? ('solid' as const) : ('dashed' as const),
+                                    bgcolor: subBg,
+                                    py: 0.55,
+                                  };
+                                  return (
+                                    <TableRow key={`${grupo.key}-${mat.codigo}-comp-${comp.codigo}-${cIdx}`}>
+                                      <TableCell sx={{ ...subCellSx, pl: 3, pr: 1.5 }}>
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6 }}>
+                                          <SubdirectoryArrowRightRoundedIcon
+                                            sx={{ fontSize: 14, color: 'text.disabled', flexShrink: 0 }}
+                                          />
+                                          <Typography
+                                            variant="caption"
+                                            sx={{ fontSize: 11.2, fontWeight: 400, color: 'text.secondary', lineHeight: 1.25 }}
+                                          >
+                                            {comp.nombre}
+                                          </Typography>
+                                          <Chip
+                                            size="small"
+                                            label={`${comp.porcentaje}%`}
+                                            sx={{
+                                              height: 17,
+                                              fontSize: 9.5,
+                                              fontWeight: 600,
+                                              bgcolor: isDark ? alpha('#fff', 0.06) : alpha('#000', 0.05),
+                                              color: 'text.secondary',
+                                              '& .MuiChip-label': { px: 0.65 },
+                                            }}
+                                          />
+                                        </Box>
+                                      </TableCell>
+                                      <TableCell align="center" sx={subCellSx}>
+                                        <NotaComponenteCell nota={comp.t1} isDark={isDark} />
+                                      </TableCell>
+                                      <TableCell align="center" sx={subCellSx}>
+                                        <NotaComponenteCell nota={comp.t2} isDark={isDark} />
+                                      </TableCell>
+                                      <TableCell align="center" sx={subCellSx}>
+                                        <NotaComponenteCell nota={comp.t3} isDark={isDark} />
+                                      </TableCell>
+                                      <TableCell colSpan={2} align="center" sx={subCellSx}>
+                                        <Typography
+                                          variant="caption"
+                                          sx={{ fontSize: 10.2, fontWeight: 400, color: 'text.disabled' }}
+                                        >
+                                          Aporte {comp.porcentaje}%
+                                        </Typography>
+                                      </TableCell>
+                                    </TableRow>
+                                  );
+                                })}
+                              </React.Fragment>
+                            );
+                          });
                         })
                       )}
                     </TableBody>
@@ -922,109 +1014,202 @@ const VistaLibretaEscolar: React.FC<Props> = ({
                           >
                             <Typography
                               variant="caption"
-                              fontWeight={900}
-                              sx={{ fontSize: 11, letterSpacing: '0.03em', color: 'text.primary' }}
+                              fontWeight={600}
+                              sx={{ fontSize: 11, letterSpacing: '0.02em', color: 'text.primary' }}
                             >
                               {grupo.titulo}
                             </Typography>
-                            <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ fontSize: 10.5, flexShrink: 0 }}>
+                            <Typography variant="caption" color="text.secondary" fontWeight={500} sx={{ fontSize: 10.5, flexShrink: 0 }}>
                               {grupo.materias.length} {grupo.materias.length === 1 ? 'área' : 'áreas'}
                             </Typography>
                           </Box>
 
                           {/* Filas compactas de 2 niveles */}
                           <Stack divider={<Divider sx={{ borderColor: borderLine }} />}>
-                            {grupo.materias.map((mat, mIdx) => (
-                              <Box key={`${mat.codigo}-${mIdx}`} sx={{ p: 1.35 }}>
-                                {/* Nivel 1: nombre + promedio anual */}
-                                <Box
-                                  sx={{
-                                    display: 'flex',
-                                    alignItems: 'flex-start',
-                                    justifyContent: 'space-between',
-                                    gap: 1.25,
-                                    mb: 1,
-                                  }}
-                                >
-                                  <Box sx={{ flex: 1, minWidth: 0 }}>
-                                    <Typography
-                                      variant="body2"
-                                      fontWeight={700}
-                                      sx={{ fontSize: 12.2, lineHeight: 1.3 }}
-                                    >
-                                      {mat.nombre}
-                                    </Typography>
-                                    <FusionBreakdownLine fusion={mat.fusion} isDark={isDark} />
-                                  </Box>
-                                  <Box sx={{ textAlign: 'right', flexShrink: 0 }}>
-                                    <Typography
-                                      variant="caption"
-                                      sx={{
-                                        display: 'block',
-                                        fontSize: 9.5,
-                                        fontWeight: 800,
-                                        color: primary,
-                                        textTransform: 'uppercase',
-                                        letterSpacing: '0.04em',
-                                        mb: 0.25,
-                                      }}
-                                    >
-                                      Prom. Anual
-                                    </Typography>
-                                    <NotaPill valor={mat.promedioNumeral} tieneNota={mat.tieneTodos} isDark={isDark} destacado />
-                                    <Typography
-                                      variant="caption"
-                                      sx={{
-                                        display: 'block',
-                                        mt: 0.25,
-                                        fontSize: 9.5,
-                                        fontWeight: mat.tieneTodos ? 700 : 600,
-                                        letterSpacing: mat.tieneTodos ? '0.01em' : '0.14em',
-                                        color: mat.tieneTodos ? 'text.secondary' : 'text.disabled',
-                                        maxWidth: 110,
-                                      }}
-                                    >
-                                      {mat.promedioLiteral}
-                                    </Typography>
-                                  </Box>
-                                </Box>
-
-                                {/* Nivel 2: 3 trimestres iguales */}
-                                <Box
-                                  sx={{
-                                    display: 'grid',
-                                    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                                    gap: 0.75,
-                                  }}
-                                >
-                                  {[
-                                    { label: '1er. Trim.', val: mat.t1, ok: mat.tiene1 },
-                                    { label: '2do. Trim.', val: mat.t2, ok: mat.tiene2 },
-                                    { label: '3er. Trim.', val: mat.t3, ok: mat.tiene3 },
-                                  ].map((tri) => (
-                                    <Box
-                                      key={tri.label}
-                                      sx={{
-                                        display: 'flex',
-                                        flexDirection: 'column',
-                                        alignItems: 'center',
-                                        gap: 0.4,
-                                        py: 0.6,
-                                        px: 0.5,
-                                        borderRadius: 1.75,
-                                        bgcolor: isDark ? alpha('#fff', 0.03) : alpha(primary, 0.035),
-                                        border: `1px solid ${borderLine}`,
-                                      }}
-                                    >
-                                      <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ fontSize: 9.8 }}>
-                                        {tri.label}
-                                      </Typography>
-                                      <NotaPill valor={tri.val} tieneNota={tri.ok} isDark={isDark} />
+                            {grupo.materias.map((mat, mIdx) => {
+                              const componentes = mat.fusion?.componentes ?? [];
+                              const esCombinada = componentes.length > 0;
+                              const avisoIncompleto = getAvisoIncompleto(mat.fusion);
+                              return (
+                                <Box key={`${mat.codigo}-${mIdx}`} sx={{ p: 1.35 }}>
+                                  {/* Nivel 1: nombre + promedio anual */}
+                                  <Box
+                                    sx={{
+                                      display: 'flex',
+                                      alignItems: 'flex-start',
+                                      justifyContent: 'space-between',
+                                      gap: 1.25,
+                                      mb: 1,
+                                    }}
+                                  >
+                                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                                      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.6 }}>
+                                        <Typography
+                                          variant="body2"
+                                          fontWeight={500}
+                                          sx={{ fontSize: 12.2, lineHeight: 1.3 }}
+                                        >
+                                          {mat.nombre}
+                                        </Typography>
+                                        {esCombinada && (
+                                          <Chip
+                                            size="small"
+                                            label="Combinada"
+                                            sx={{
+                                              height: 17,
+                                              fontSize: 9.2,
+                                              fontWeight: 600,
+                                              bgcolor: alpha(primary, isDark ? 0.16 : 0.1),
+                                              color: primary,
+                                              border: `1px solid ${alpha(primary, 0.28)}`,
+                                              '& .MuiChip-label': { px: 0.7 },
+                                            }}
+                                          />
+                                        )}
+                                      </Box>
+                                      {avisoIncompleto && (
+                                        <Typography
+                                          variant="caption"
+                                          sx={{
+                                            display: 'block',
+                                            mt: 0.25,
+                                            fontSize: 9.8,
+                                            fontWeight: 500,
+                                            color: '#f59e0b',
+                                          }}
+                                        >
+                                          {avisoIncompleto}
+                                        </Typography>
+                                      )}
                                     </Box>
-                                  ))}
+                                    <Box sx={{ textAlign: 'right', flexShrink: 0 }}>
+                                      <Typography
+                                        variant="caption"
+                                        sx={{
+                                          display: 'block',
+                                          fontSize: 9.5,
+                                          fontWeight: 600,
+                                          color: primary,
+                                          textTransform: 'uppercase',
+                                          letterSpacing: '0.04em',
+                                          mb: 0.25,
+                                        }}
+                                      >
+                                        Prom. Anual
+                                      </Typography>
+                                      <NotaPill valor={mat.promedioNumeral} tieneNota={mat.tieneTodos} isDark={isDark} destacado />
+                                      <Typography
+                                        variant="caption"
+                                        sx={{
+                                          display: 'block',
+                                          mt: 0.25,
+                                          fontSize: 9.5,
+                                          fontWeight: 500,
+                                          letterSpacing: mat.tieneTodos ? '0.01em' : '0.14em',
+                                          color: mat.tieneTodos ? 'text.secondary' : 'text.disabled',
+                                          maxWidth: 110,
+                                        }}
+                                      >
+                                        {mat.promedioLiteral}
+                                      </Typography>
+                                    </Box>
+                                  </Box>
+
+                                  {/* Nivel 2: 3 trimestres iguales (nota oficial consolidada) */}
+                                  <Box
+                                    sx={{
+                                      display: 'grid',
+                                      gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                                      gap: 0.75,
+                                    }}
+                                  >
+                                    {[
+                                      { label: '1er. Trim.', val: mat.t1, ok: mat.tiene1 },
+                                      { label: '2do. Trim.', val: mat.t2, ok: mat.tiene2 },
+                                      { label: '3er. Trim.', val: mat.t3, ok: mat.tiene3 },
+                                    ].map((tri) => (
+                                      <Box
+                                        key={tri.label}
+                                        sx={{
+                                          display: 'flex',
+                                          flexDirection: 'column',
+                                          alignItems: 'center',
+                                          gap: 0.4,
+                                          py: 0.6,
+                                          px: 0.5,
+                                          borderRadius: 1.75,
+                                          bgcolor: isDark ? alpha('#fff', 0.03) : alpha(primary, 0.035),
+                                          border: `1px solid ${borderLine}`,
+                                        }}
+                                      >
+                                        <Typography variant="caption" color="text.secondary" fontWeight={500} sx={{ fontSize: 9.8 }}>
+                                          {tri.label}
+                                        </Typography>
+                                        <NotaPill valor={tri.val} tieneNota={tri.ok} isDark={isDark} />
+                                      </Box>
+                                    ))}
+                                  </Box>
+
+                                  {/* Nivel 3 (solo fusionadas): desglose real por trimestre alineado */}
+                                  {esCombinada && (
+                                    <Box
+                                      sx={{
+                                        mt: 1,
+                                        pt: 0.9,
+                                        borderTop: `1px dashed ${borderLine}`,
+                                        bgcolor: isDark ? alpha('#fff', 0.018) : alpha(primary, 0.022),
+                                        borderRadius: 1.75,
+                                        px: 1,
+                                        pb: 0.85,
+                                      }}
+                                    >
+                                      <Stack spacing={0.85}>
+                                        {componentes.map((comp, cIdx) => (
+                                          <Box key={`${comp.codigo}-${cIdx}`}>
+                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.4 }}>
+                                              <SubdirectoryArrowRightRoundedIcon
+                                                sx={{ fontSize: 13, color: 'text.disabled', flexShrink: 0 }}
+                                              />
+                                              <Typography
+                                                variant="caption"
+                                                sx={{ fontSize: 10.5, fontWeight: 400, color: 'text.secondary', flex: 1, minWidth: 0 }}
+                                                noWrap
+                                              >
+                                                {comp.nombre}
+                                              </Typography>
+                                              <Chip
+                                                size="small"
+                                                label={`${comp.porcentaje}%`}
+                                                sx={{
+                                                  height: 16,
+                                                  fontSize: 9,
+                                                  fontWeight: 600,
+                                                  bgcolor: isDark ? alpha('#fff', 0.06) : alpha('#000', 0.05),
+                                                  color: 'text.secondary',
+                                                  '& .MuiChip-label': { px: 0.6 },
+                                                }}
+                                              />
+                                            </Box>
+                                            <Box
+                                              sx={{
+                                                display: 'grid',
+                                                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                                                gap: 0.75,
+                                                textAlign: 'center',
+                                              }}
+                                            >
+                                              <Box><NotaComponenteCell nota={comp.t1} isDark={isDark} /></Box>
+                                              <Box><NotaComponenteCell nota={comp.t2} isDark={isDark} /></Box>
+                                              <Box><NotaComponenteCell nota={comp.t3} isDark={isDark} /></Box>
+                                            </Box>
+                                          </Box>
+                                        ))}
+                                      </Stack>
+                                    </Box>
+                                  )}
                                 </Box>
-                              </Box>
-                            ))}
+                              );
+                            })}
                           </Stack>
                         </Box>
                       );
@@ -1050,7 +1235,7 @@ const VistaLibretaEscolar: React.FC<Props> = ({
             }}
           >
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-              <Typography variant="body2" fontWeight={800} sx={{ fontSize: 12.5 }}>
+              <Typography variant="body2" fontWeight={600} sx={{ fontSize: 12.5 }}>
                 {esInicial ? 'Informe anual del proceso educativo:' : 'Informe de Promoción:'}
               </Typography>
               {textoPromocion ? (
@@ -1065,7 +1250,7 @@ const VistaLibretaEscolar: React.FC<Props> = ({
                   sx={{
                     height: 'auto',
                     py: 0.4,
-                    fontWeight: 700,
+                    fontWeight: 600,
                     fontSize: 12,
                     bgcolor: alpha(esRetenido ? '#ef4444' : '#10b981', isDark ? 0.18 : 0.1),
                     color: esRetenido ? '#ef4444' : '#10b981',
@@ -1081,7 +1266,7 @@ const VistaLibretaEscolar: React.FC<Props> = ({
                   sx={{
                     height: 'auto',
                     py: 0.35,
-                    fontWeight: 700,
+                    fontWeight: 500,
                     fontSize: 11.5,
                     bgcolor: isDark ? alpha('#fff', 0.05) : alpha('#000', 0.04),
                     color: 'text.secondary',
@@ -1107,7 +1292,7 @@ const VistaLibretaEscolar: React.FC<Props> = ({
                   minHeight: { xs: 38, sm: 32 },
                   borderRadius: 2.5,
                   textTransform: 'none',
-                  fontWeight: 800,
+                  fontWeight: 600,
                   fontSize: 12.5,
                   borderColor: alpha(primary, 0.5),
                   color: primary,
@@ -1134,7 +1319,7 @@ const VistaLibretaEscolar: React.FC<Props> = ({
                   minHeight: { xs: 38, sm: 32 },
                   borderRadius: 2.5,
                   textTransform: 'none',
-                  fontWeight: 800,
+                  fontWeight: 600,
                   fontSize: 12.5,
                   background: primaryGrad,
                   color: isDark ? '#000' : '#fff',
@@ -1172,7 +1357,7 @@ const VistaLibretaEscolar: React.FC<Props> = ({
             >
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <InfoOutlinedIcon sx={{ fontSize: 18, color: primary }} />
-                <Typography variant="subtitle2" fontWeight={800}>
+                <Typography variant="subtitle2" fontWeight={600}>
                   Áreas de Apoyo Complementarias
                 </Typography>
               </Box>
@@ -1183,7 +1368,7 @@ const VistaLibretaEscolar: React.FC<Props> = ({
                   height: 'auto',
                   py: 0.25,
                   fontSize: 10.5,
-                  fontWeight: 700,
+                  fontWeight: 500,
                   bgcolor: alpha(primary, isDark ? 0.14 : 0.08),
                   color: primary,
                   border: `1px solid ${alpha(primary, 0.28)}`,
@@ -1200,19 +1385,19 @@ const VistaLibretaEscolar: React.FC<Props> = ({
                 <Table size="small" sx={{ minWidth: 560 }}>
                   <TableHead>
                     <TableRow>
-                      <TableCell sx={{ fontWeight: 800, fontSize: 11, color: 'text.secondary', borderColor: borderLine }}>
+                      <TableCell sx={{ fontWeight: 600, fontSize: 11, color: 'text.secondary', borderColor: borderLine }}>
                         Área / Materia
                       </TableCell>
-                      <TableCell align="center" sx={{ fontWeight: 800, fontSize: 11, color: 'text.secondary', borderColor: borderLine }}>
+                      <TableCell align="center" sx={{ fontWeight: 600, fontSize: 11, color: 'text.secondary', borderColor: borderLine }}>
                         1er. Trim.
                       </TableCell>
-                      <TableCell align="center" sx={{ fontWeight: 800, fontSize: 11, color: 'text.secondary', borderColor: borderLine }}>
+                      <TableCell align="center" sx={{ fontWeight: 600, fontSize: 11, color: 'text.secondary', borderColor: borderLine }}>
                         2do. Trim.
                       </TableCell>
-                      <TableCell align="center" sx={{ fontWeight: 800, fontSize: 11, color: 'text.secondary', borderColor: borderLine }}>
+                      <TableCell align="center" sx={{ fontWeight: 600, fontSize: 11, color: 'text.secondary', borderColor: borderLine }}>
                         3er. Trim.
                       </TableCell>
-                      <TableCell align="center" sx={{ fontWeight: 800, fontSize: 11, color: primary, borderColor: borderLine }}>
+                      <TableCell align="center" sx={{ fontWeight: 600, fontSize: 11, color: primary, borderColor: borderLine }}>
                         Prom. Anual
                       </TableCell>
                     </TableRow>
@@ -1221,7 +1406,7 @@ const VistaLibretaEscolar: React.FC<Props> = ({
                     {materiasApoyo.map((ap, i) => (
                       <TableRow key={`${ap.codigo}-${i}`}>
                         <TableCell sx={{ borderColor: borderLine }}>
-                          <Typography variant="body2" fontWeight={700} sx={{ fontSize: 12.5 }}>
+                          <Typography variant="body2" fontWeight={500} sx={{ fontSize: 12.5 }}>
                             {ap.nombre}
                           </Typography>
                           <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10.5 }}>
@@ -1241,7 +1426,7 @@ const VistaLibretaEscolar: React.FC<Props> = ({
                           {ap.tieneTodos ? (
                             <NotaPill valor={ap.promedioNumeral} tieneNota isDark={isDark} destacado />
                           ) : (
-                            <Typography variant="caption" color="text.disabled" fontWeight={700} sx={{ letterSpacing: '0.15em' }}>
+                            <Typography variant="caption" color="text.disabled" fontWeight={500} sx={{ letterSpacing: '0.15em' }}>
                               _ _ _
                             </Typography>
                           )}
@@ -1267,7 +1452,7 @@ const VistaLibretaEscolar: React.FC<Props> = ({
                 >
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1, mb: 1 }}>
                     <Box sx={{ minWidth: 0 }}>
-                      <Typography variant="body2" fontWeight={700} sx={{ fontSize: 12.5 }}>
+                      <Typography variant="body2" fontWeight={500} sx={{ fontSize: 12.5 }}>
                         {ap.nombre}
                       </Typography>
                       <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10.5 }}>
@@ -1275,13 +1460,13 @@ const VistaLibretaEscolar: React.FC<Props> = ({
                       </Typography>
                     </Box>
                     <Box sx={{ textAlign: 'right', flexShrink: 0 }}>
-                      <Typography variant="caption" sx={{ display: 'block', fontSize: 9.5, fontWeight: 800, color: primary }}>
+                      <Typography variant="caption" sx={{ display: 'block', fontSize: 9.5, fontWeight: 600, color: primary }}>
                         Prom.
                       </Typography>
                       {ap.tieneTodos ? (
                         <NotaPill valor={ap.promedioNumeral} tieneNota isDark={isDark} destacado />
                       ) : (
-                        <Typography variant="caption" color="text.disabled" fontWeight={700} sx={{ letterSpacing: '0.14em' }}>
+                        <Typography variant="caption" color="text.disabled" fontWeight={500} sx={{ letterSpacing: '0.14em' }}>
                           _ _ _
                         </Typography>
                       )}
@@ -1306,7 +1491,7 @@ const VistaLibretaEscolar: React.FC<Props> = ({
                           border: `1px solid ${borderLine}`,
                         }}
                       >
-                        <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ fontSize: 9.8 }}>
+                        <Typography variant="caption" color="text.secondary" fontWeight={500} sx={{ fontSize: 9.8 }}>
                           {tri.label}
                         </Typography>
                         <NotaPill valor={tri.val} tieneNota={tri.ok} isDark={isDark} />
