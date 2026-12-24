@@ -1,26 +1,43 @@
 'use client';
-// app/dashboard/admin/fusion-materias/page.tsx
+// client/src/app/dashboard/admin/fusion-materias/page.tsx
 // Panel Admin: Configuración de Fusión y Ponderación de Materias para SIE y Libreta Escolar.
+// Diseño visual basado en el módulo Reserva de Cupos.
 
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
-  Box, Container, Typography, Card, CardContent, Chip, Button,
-  Stack, Grid, MenuItem, TextField, Dialog, DialogTitle,
-  DialogContent, DialogActions, IconButton, Divider, LinearProgress,
-  Switch, FormControlLabel, Skeleton, Alert, Tooltip, useTheme, alpha,
-  CircularProgress,
+  Box,
+  Container,
+  Typography,
+  Button,
+  Tabs,
+  Tab,
+  Fade,
+  ToggleButtonGroup,
+  ToggleButton,
+  alpha,
+  Grid,
+  Chip,
+  Snackbar,
+  Alert,
+  TextField,
+  MenuItem,
+  Skeleton,
 } from '@mui/material';
-import MergeTypeRoundedIcon from '@mui/icons-material/MergeTypeRounded';
-import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
-import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
-import AddRoundedIcon from '@mui/icons-material/AddRounded';
-import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
-import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
-import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
-import CalculateRoundedIcon from '@mui/icons-material/CalculateRounded';
-import SchoolRoundedIcon from '@mui/icons-material/SchoolRounded';
-import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
-import { toast } from 'react-hot-toast';
+import {
+  MergeTypeRounded as MergeTypeRoundedIcon,
+  ViewModule as ViewModuleIcon,
+  TableRows as TableRowsIcon,
+  Add as AddIcon,
+  RefreshRounded as RefreshRoundedIcon,
+  InfoOutlined as InfoOutlinedIcon,
+  School as SchoolIcon,
+  CheckCircle as CheckCircleIcon,
+  ExtensionRounded as ExtensionRoundedIcon,
+  ListAlt as ListAltIcon,
+  CalculateRounded as CalculateRoundedIcon,
+  CalendarMonthRounded as CalendarMonthRoundedIcon,
+  LayersRounded as LayersRoundedIcon,
+} from '@mui/icons-material';
 
 import academicosService, {
   PeriodoAcademico,
@@ -29,80 +46,96 @@ import academicosService, {
 } from '@/services/academicos';
 import {
   getFusionesPorGrado,
-  guardarReglaFusion,
-  eliminarReglaFusion,
   FusionPorGradoResponse,
   MateriaGradoFusion,
   FusionRegla,
 } from '@/services/materiaFusionService';
 
-const usePalette = () => {
-  const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
-  const primary = isDark ? '#facc15' : '#0288d1';
-  const primaryEnd = isDark ? '#f59e0b' : '#01579b';
-  const gradBg = `linear-gradient(135deg, ${primary} 0%, ${primaryEnd} 100%)`;
-  return { isDark, primary, primaryEnd, gradBg };
-};
+import {
+  StatCard,
+  bounce,
+  getCampoColor,
+  getCampoCorto,
+  usePalette,
+} from '@/components/fusionMaterias/common';
+import { MallaOficialTab } from '@/components/fusionMaterias/MallaOficialTab';
+import { ReglasActivasTab } from '@/components/fusionMaterias/ReglasActivasTab';
+import { MateriasApoyoTab } from '@/components/fusionMaterias/MateriasApoyoTab';
+import { SimuladorFusionTab } from '@/components/fusionMaterias/SimuladorFusionTab';
+import { ModalConfigurarFusion } from '@/components/fusionMaterias/ModalConfigurarFusion';
+import { ModalEliminarFusion } from '@/components/fusionMaterias/ModalEliminarFusion';
+import { ModalGuiaFusion } from '@/components/fusionMaterias/ModalGuiaFusion';
 
-const getCampoColor = (titulo: string): string => {
-  const u = titulo.toUpperCase();
-  if (u.includes('COMUNIDAD')) return '#ec4899';
-  if (u.includes('CIENCIA')) return '#3b82f6';
-  if (u.includes('VIDA')) return '#10b981';
-  if (u.includes('COSMOS')) return '#f59e0b';
-  return '#6366f1';
-};
-
-function extractArray<T>(res: any, keys: string[]): T[] {
-  if (Array.isArray(res)) return res;
-  for (const k of keys) {
-    if (Array.isArray(res?.data?.[k])) return res.data[k];
-    if (Array.isArray(res?.[k])) return res[k];
+function extractArray<T>(res: unknown, keys: string[]): T[] {
+  if (Array.isArray(res)) return res as T[];
+  if (res && typeof res === 'object') {
+    const obj = res as Record<string, unknown>;
+    const nested = obj.data as Record<string, unknown> | undefined;
+    for (const k of keys) {
+      if (nested && Array.isArray(nested[k])) return nested[k] as T[];
+      if (Array.isArray(obj[k])) return obj[k] as T[];
+    }
+    if (Array.isArray(obj.data)) return obj.data as T[];
   }
-  if (Array.isArray(res?.data)) return res.data;
   return [];
 }
 
-interface ComponenteDraft {
-  origen_gm_id: number | '';
-  porcentaje: string;
-  notaSimulada: string;
-}
-
 export default function FusionMateriasPage() {
-  const { isDark, primary, gradBg } = usePalette();
+  const { isDark, gold: accentColor, gradBg } = usePalette();
+
+  // 0: Malla Oficial SIE, 1: Reglas Activas, 2: Materias de Apoyo, 3: Simulador SIE
+  const [activeTab, setActiveTab] = useState(0);
+  const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
 
   // Catálogos
   const [periodos, setPeriodos] = useState<PeriodoAcademico[]>([]);
   const [niveles, setNiveles] = useState<NivelAcademico[]>([]);
   const [grados, setGrados] = useState<Grado[]>([]);
 
-  // Filtros
+  // Contexto académico seleccionado
   const [periodoId, setPeriodoId] = useState<number | ''>('');
   const [nivelId, setNivelId] = useState<number | ''>('');
   const [gradoId, setGradoId] = useState<number | ''>('');
 
-  // Datos de fusiones del grado seleccionado
+  // Filtros Tab 0
+  const [searchTerm, setSearchTerm] = useState('');
+  const [campoFilter, setCampoFilter] = useState('');
+  const [modalidadFilter, setModalidadFilter] = useState('');
+
+  // Simulador target
+  const [simuladorReglaId, setSimuladorReglaId] = useState<number | ''>('');
+
+  // Datos
   const [data, setData] = useState<FusionPorGradoResponse | null>(null);
   const [loadingInit, setLoadingInit] = useState(true);
   const [loadingData, setLoadingData] = useState(false);
 
-  // Modal configuración
+  // Modales
   const [modalOpen, setModalOpen] = useState(false);
-  const [materiaDestino, setMateriaDestino] = useState<MateriaGradoFusion | null>(null);
-  const [componentesDraft, setComponentesDraft] = useState<ComponenteDraft[]>([]);
-  const [aplicarANivel, setAplicarANivel] = useState(false);
-  const [guardando, setGuardando] = useState(false);
+  const [destinoSeleccionado, setDestinoSeleccionado] = useState<MateriaGradoFusion | null>(null);
+  const [apoyoSeleccionado, setApoyoSeleccionado] = useState<MateriaGradoFusion | null>(null);
+  const [confirmEliminar, setConfirmEliminar] = useState<MateriaGradoFusion | null>(null);
+  const [guiaOpen, setGuiaOpen] = useState(false);
 
-  // Modal eliminar
-  const [confirmEliminar, setConfirmEliminar] = useState<{
-    destino: MateriaGradoFusion;
-    aplicarNivel: boolean;
-  } | null>(null);
-  const [eliminando, setEliminando] = useState(false);
+  // Snackbar estilo Reserva de Cupos
+  const [snackbar, setSnackbar] = useState<{
+    open: boolean;
+    message: string;
+    severity: 'success' | 'error' | 'info' | 'warning';
+  }>({
+    open: false,
+    message: '',
+    severity: 'success',
+  });
 
-  // Cargar catálogos iniciales (períodos y niveles, excluyendo Inicial cualitativo)
+  const showSnackbar = useCallback(
+    (message: string, severity: 'success' | 'error' | 'info' | 'warning' = 'success') => {
+      setSnackbar({ open: true, message, severity });
+    },
+    []
+  );
+
+  // Cargar períodos y niveles (excluyendo Inicial cualitativo)
   useEffect(() => {
     let mounted = true;
     (async () => {
@@ -113,8 +146,9 @@ export default function FusionMateriasPage() {
         ]);
         if (!mounted) return;
         const pList = extractArray<PeriodoAcademico>(pRes, ['periodos']);
-        const nList = extractArray<NivelAcademico>(nRes, ['niveles', 'nivelesAcademicos'])
-          .filter((n) => !n.nombre.toLowerCase().includes('inicial'));
+        const nList = extractArray<NivelAcademico>(nRes, ['niveles', 'nivelesAcademicos']).filter(
+          (n) => !n.nombre.toLowerCase().includes('inicial')
+        );
 
         setPeriodos(pList);
         setNiveles(nList);
@@ -123,13 +157,17 @@ export default function FusionMateriasPage() {
         if (activo) setPeriodoId(activo.id);
         if (nList[0]) setNivelId(nList[0].id);
       } catch {
-        toast.error('Error al cargar períodos y niveles académicos');
+        if (mounted) {
+          showSnackbar('Error al cargar períodos y niveles académicos', 'error');
+        }
       } finally {
         if (mounted) setLoadingInit(false);
       }
     })();
-    return () => { mounted = false; };
-  }, []);
+    return () => {
+      mounted = false;
+    };
+  }, [showSnackbar]);
 
   // Cargar grados al cambiar nivel
   useEffect(() => {
@@ -139,19 +177,23 @@ export default function FusionMateriasPage() {
       return;
     }
     let mounted = true;
-    academicosService.listarGrados({ nivel_academico_id: Number(nivelId), activo: true })
+    academicosService
+      .listarGrados({ nivel_academico_id: Number(nivelId), activo: true })
       .then((res) => {
         if (!mounted) return;
-        const gList = extractArray<Grado>(res, ['grados'])
-          .sort((a, b) => a.orden - b.orden);
+        const gList = extractArray<Grado>(res, ['grados']).sort((a, b) => a.orden - b.orden);
         setGrados(gList);
         setGradoId(gList[0]?.id ?? '');
       })
       .catch(() => {
-        if (mounted) toast.error('Error al cargar los grados del nivel');
+        if (mounted) {
+          showSnackbar('Error al cargar los grados del nivel', 'error');
+        }
       });
-    return () => { mounted = false; };
-  }, [nivelId]);
+    return () => {
+      mounted = false;
+    };
+  }, [nivelId, showSnackbar]);
 
   const cargarFusiones = useCallback(async () => {
     if (!gradoId || !periodoId) {
@@ -162,15 +204,20 @@ export default function FusionMateriasPage() {
     try {
       const res = await getFusionesPorGrado(Number(gradoId), Number(periodoId));
       setData(res);
-    } catch (error: any) {
-      toast.error(error?.response?.data?.message || 'Error al cargar la configuración de fusiones');
+    } catch (error: unknown) {
+      const msg =
+        (error as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'Error al cargar la configuración de fusiones';
+      showSnackbar(msg, 'error');
       setData(null);
     } finally {
       setLoadingData(false);
     }
-  }, [gradoId, periodoId]);
+  }, [gradoId, periodoId, showSnackbar]);
 
-  useEffect(() => { cargarFusiones(); }, [cargarFusiones]);
+  useEffect(() => {
+    cargarFusiones();
+  }, [cargarFusiones]);
 
   const fusionesMap = useMemo(() => {
     const map = new Map<number, FusionRegla>();
@@ -180,682 +227,728 @@ export default function FusionMateriasPage() {
     return map;
   }, [data]);
 
+  const materiasGrado = useMemo(() => data?.materiasGrado ?? [], [data]);
+  const fusiones = useMemo(() => data?.fusiones ?? [], [data]);
+
   const materiasOficiales = useMemo(
-    () => (data?.materiasGrado ?? []).filter((m) => m.es_oficial_sie),
-    [data]
+    () => materiasGrado.filter((m) => m.es_oficial_sie),
+    [materiasGrado]
   );
 
   const materiasApoyo = useMemo(
-    () => (data?.materiasGrado ?? []).filter((m) => !m.es_oficial_sie),
-    [data]
+    () => materiasGrado.filter((m) => !m.es_oficial_sie),
+    [materiasGrado]
   );
 
-  // Abrir modal de edición para una materia oficial
-  const abrirConfiguracion = (mat: MateriaGradoFusion) => {
-    setMateriaDestino(mat);
-    setAplicarANivel(false);
-    const existente = fusionesMap.get(mat.grado_materia_id);
-    if (existente && existente.componentes.length > 0) {
-      setComponentesDraft(
-        existente.componentes.map((c) => ({
-          origen_gm_id: c.origen_gm_id,
-          porcentaje: String(c.porcentaje),
-          notaSimulada: '80',
-        }))
-      );
-    } else {
-      const primeraApoyo = materiasApoyo[0];
-      setComponentesDraft([
-        { origen_gm_id: mat.grado_materia_id, porcentaje: '60', notaSimulada: '80' },
-        { origen_gm_id: primeraApoyo ? primeraApoyo.grado_materia_id : '', porcentaje: '40', notaSimulada: '90' },
-      ]);
+  const apoyoEnUso = useMemo(
+    () =>
+      materiasApoyo.filter((ap) => {
+        if (ap.es_componente_externo) return true;
+        return fusiones.some((regla) =>
+          regla.componentes.some(
+            (c) => c.origen_gm_id === ap.grado_materia_id && c.origen_gm_id !== regla.destino_gm_id
+          )
+        );
+      }).length,
+    [materiasApoyo, fusiones]
+  );
+
+  const apoyoSinUso = Math.max(0, materiasApoyo.length - apoyoEnUso);
+
+  // Distribución por campos de saberes (solo oficiales)
+  const distribucionCampos = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const m of materiasOficiales) {
+      const key = m.campo_titulo || 'General';
+      map.set(key, (map.get(key) ?? 0) + 1);
     }
+    return Array.from(map.entries()).map(([titulo, count]) => ({
+      titulo,
+      corto: getCampoCorto(titulo),
+      color: getCampoColor(titulo),
+      count,
+    }));
+  }, [materiasOficiales]);
+
+  const periodoActual = useMemo(() => periodos.find((p) => p.id === periodoId), [periodos, periodoId]);
+  const nivelActual = useMemo(() => niveles.find((n) => n.id === nivelId), [niveles, nivelId]);
+  const gradoActual = useMemo(() => grados.find((g) => g.id === gradoId), [grados, gradoId]);
+
+  const totalOficiales = materiasOficiales.length;
+  const totalFusionadas = fusiones.length;
+  const totalDirectas = Math.max(0, totalOficiales - totalFusionadas);
+
+  // Handlers
+  const abrirNuevaFusion = () => {
+    setDestinoSeleccionado(null);
+    setApoyoSeleccionado(null);
     setModalOpen(true);
   };
 
-  // Cálculos del modal
-  const sumaPorcentajes = useMemo(
-    () => Math.round(componentesDraft.reduce((acc, c) => acc + (parseFloat(c.porcentaje) || 0), 0) * 100) / 100,
-    [componentesDraft]
-  );
-
-  const notaSimuladaFinal = useMemo(() => {
-    if (Math.abs(sumaPorcentajes - 100) >= 0.01) return null;
-    const sum = componentesDraft.reduce((acc, c) => {
-      const pct = parseFloat(c.porcentaje) || 0;
-      const nota = parseFloat(c.notaSimulada) || 0;
-      return acc + (nota * pct) / 100;
-    }, 0);
-    return Math.round(sum);
-  }, [componentesDraft, sumaPorcentajes]);
-
-  const hayDuplicados = useMemo(() => {
-    const ids = componentesDraft.map((c) => c.origen_gm_id).filter(Boolean);
-    return new Set(ids).size !== ids.length;
-  }, [componentesDraft]);
-
-  const esDraftValido =
-    componentesDraft.length >= 2 &&
-    componentesDraft.every((c) => c.origen_gm_id !== '' && (parseFloat(c.porcentaje) || 0) > 0) &&
-    !hayDuplicados &&
-    Math.abs(sumaPorcentajes - 100) < 0.01;
-
-  const handleAgregarComponente = () => {
-    const usados = new Set(componentesDraft.map((c) => c.origen_gm_id));
-    const disponible = (data?.materiasGrado ?? []).find((m) => !usados.has(m.grado_materia_id));
-    setComponentesDraft((prev) => [
-      ...prev,
-      { origen_gm_id: disponible?.grado_materia_id ?? '', porcentaje: '0', notaSimulada: '80' },
-    ]);
+  const abrirConfigurarDestino = (mat: MateriaGradoFusion) => {
+    setDestinoSeleccionado(mat);
+    setApoyoSeleccionado(null);
+    setModalOpen(true);
   };
 
-  const handleQuitarComponente = (idx: number) => {
-    setComponentesDraft((prev) => prev.filter((_, i) => i !== idx));
+  const abrirFusionarApoyo = (apoyo: MateriaGradoFusion) => {
+    setDestinoSeleccionado(null);
+    setApoyoSeleccionado(apoyo);
+    setModalOpen(true);
   };
 
-  const handleGuardar = async () => {
-    if (!materiaDestino || !periodoId || !gradoId || !esDraftValido) return;
-    setGuardando(true);
-    try {
-      const res = await guardarReglaFusion({
-        periodo_academico_id: Number(periodoId),
-        grado_id: Number(gradoId),
-        grado_materia_destino_id: materiaDestino.grado_materia_id,
-        componentes: componentesDraft.map((c) => ({
-          grado_materia_origen_id: Number(c.origen_gm_id),
-          porcentaje: parseFloat(c.porcentaje),
-        })),
-        aplicar_a_nivel: aplicarANivel,
-      });
-
-      const omitidos = res?.data?.gradosOmitidos?.length ?? 0;
-      toast.success(
-        omitidos > 0
-          ? `${res.message} (${omitidos} grado(s) omitidos por no tener las materias)`
-          : (res.message || 'Regla guardada correctamente')
-      );
-      setModalOpen(false);
-      await cargarFusiones();
-    } catch (error: any) {
-      toast.error(error?.response?.data?.message || 'Error al guardar la regla');
-    } finally {
-      setGuardando(false);
-    }
+  const handleSimular = (destinoGmId: number) => {
+    setSimuladorReglaId(destinoGmId);
+    setActiveTab(3);
   };
 
-  const handleEliminar = async () => {
-    if (!confirmEliminar || !periodoId || !gradoId) return;
-    setEliminando(true);
-    try {
-      await eliminarReglaFusion({
-        periodo_academico_id: Number(periodoId),
-        grado_id: Number(gradoId),
-        grado_materia_destino_id: confirmEliminar.destino.grado_materia_id,
-        aplicar_a_nivel: confirmEliminar.aplicarNivel,
-      });
-      toast.success('Regla de fusión eliminada');
-      setConfirmEliminar(null);
-      await cargarFusiones();
-    } catch (error: any) {
-      toast.error(error?.response?.data?.message || 'Error al eliminar la regla');
-    } finally {
-      setEliminando(false);
-    }
+  const selectSx = {
+    '& .MuiOutlinedInput-root': {
+      borderRadius: '14px',
+      bgcolor: isDark ? alpha('#fff', 0.03) : alpha('#000', 0.02),
+      '& fieldset': { borderColor: alpha(isDark ? '#fff' : '#000', 0.1) },
+      '&:hover fieldset': { borderColor: alpha(accentColor, 0.4) },
+      '&.Mui-focused fieldset': { borderColor: accentColor },
+    },
   };
-
-  const borderLine = isDark ? alpha('#fff', 0.08) : alpha('#000', 0.08);
-  const totalFusionadas = data?.fusiones?.length ?? 0;
 
   return (
     <Box sx={{ minHeight: '100vh', py: 4 }}>
       <Container maxWidth="xl">
-        {/* ══ HEADER ══ */}
-        <Box
-          sx={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: { xs: 'flex-start', md: 'center' },
-            flexDirection: { xs: 'column', md: 'row' },
-            gap: 2,
-            mb: 3,
-          }}
-        >
-          <Box>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 0.5 }}>
-              <MergeTypeRoundedIcon sx={{ color: primary, fontSize: 36 }} />
-              <Typography
-                variant="h4"
-                sx={{
-                  fontWeight: 900,
-                  background: gradBg,
-                  WebkitBackgroundClip: 'text',
-                  WebkitTextFillColor: 'transparent',
-                }}
-              >
-                Fusión de Materias (SIE)
-              </Typography>
-            </Box>
-            <Typography variant="body2" color="text.secondary" fontWeight={500}>
-              Combiná materias optativas/de apoyo dentro de las áreas oficiales del SIE sin sobrescribir las notas de los docentes.
-            </Typography>
-          </Box>
-
-          <Stack direction="row" spacing={1} alignItems="center">
-            <Chip
-              label={`${totalFusionadas} regla(s) activa(s)`}
-              size="small"
+        <Fade in timeout={500}>
+          <Box sx={{ mb: 4 }}>
+            {/* ══ HEADER PRINCIPAL (Estilo exacto Reserva de Cupos) ══ */}
+            <Box
               sx={{
-                fontWeight: 800,
-                bgcolor: alpha(primary, isDark ? 0.16 : 0.1),
-                color: primary,
-                border: `1px solid ${alpha(primary, 0.3)}`,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: { xs: 'flex-start', md: 'center' },
+                flexDirection: { xs: 'column', md: 'row' },
+                gap: { xs: 2, md: 0 },
+                mb: 3,
               }}
-            />
-            <Tooltip title="Recargar">
-              <IconButton
-                onClick={cargarFusiones}
-                disabled={loadingData || !gradoId}
-                sx={{
-                  border: `1px solid ${borderLine}`,
-                  borderRadius: 2,
-                }}
-              >
-                <RefreshRoundedIcon sx={{ color: primary, fontSize: 18 }} />
-              </IconButton>
-            </Tooltip>
-          </Stack>
-        </Box>
-
-        {/* ══ FILTROS ══ */}
-        <Card
-          elevation={0}
-          sx={{
-            borderRadius: 3,
-            mb: 3,
-            border: `1px solid ${borderLine}`,
-            bgcolor: isDark ? alpha('#fff', 0.03) : '#fff',
-          }}
-        >
-          <CardContent sx={{ p: 2.5 }}>
-            {loadingInit ? (
-              <Grid container spacing={2}>
-                {[1, 2, 3].map((i) => (
-                  <Grid size={{ xs: 12, sm: 4 }} key={i}>
-                    <Skeleton variant="rounded" height={42} sx={{ borderRadius: 2 }} />
-                  </Grid>
-                ))}
-              </Grid>
-            ) : (
-              <Grid container spacing={2} alignItems="center">
-                <Grid size={{ xs: 12, sm: 4 }}>
-                  <TextField
-                    select
-                    fullWidth
-                    size="small"
-                    label="Gestión / Período Académico"
-                    value={periodoId}
-                    onChange={(e) => setPeriodoId(Number(e.target.value))}
-                  >
-                    {periodos.map((p) => (
-                      <MenuItem key={p.id} value={p.id}>
-                        {p.nombre}{p.activo ? ' (Activo)' : ''}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                </Grid>
-
-                <Grid size={{ xs: 12, sm: 4 }}>
-                  <TextField
-                    select
-                    fullWidth
-                    size="small"
-                    label="Nivel Académico"
-                    value={nivelId}
-                    onChange={(e) => setNivelId(Number(e.target.value))}
-                  >
-                    {niveles.map((n) => (
-                      <MenuItem key={n.id} value={n.id}>{n.nombre}</MenuItem>
-                    ))}
-                  </TextField>
-                </Grid>
-
-                <Grid size={{ xs: 12, sm: 4 }}>
-                  <TextField
-                    select
-                    fullWidth
-                    size="small"
-                    label="Grado"
-                    value={gradoId}
-                    onChange={(e) => setGradoId(Number(e.target.value))}
-                    disabled={grados.length === 0}
-                  >
-                    {grados.map((g) => (
-                      <MenuItem key={g.id} value={g.id}>{g.nombre}</MenuItem>
-                    ))}
-                  </TextField>
-                </Grid>
-              </Grid>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* ══ AVISO DE REGLA ESTRICTA ══ */}
-        <Alert
-          severity="info"
-          sx={{ mb: 3, borderRadius: 2.5, border: `1px solid ${alpha(primary, 0.25)}` }}
-        >
-          <strong>Cálculo estricto:</strong> si una materia oficial tiene regla de fusión y en un trimestre falta la nota de alguno de sus componentes, la nota consolidada queda <strong>pendiente</strong> en la Libreta y se omite con advertencia al exportar al SIE para evitar subir notas incompletas.
-        </Alert>
-
-        {/* ══ LISTADO DE MATERIAS OFICIALES ══ */}
-        {loadingData ? (
-          <Grid container spacing={2}>
-            {[1, 2, 3, 4, 5, 6].map((i) => (
-              <Grid size={{ xs: 12, md: 6 }} key={i}>
-                <Skeleton variant="rounded" height={126} sx={{ borderRadius: 3 }} />
-              </Grid>
-            ))}
-          </Grid>
-        ) : !data || materiasOficiales.length === 0 ? (
-          <Box
-            sx={{
-              textAlign: 'center',
-              py: 8,
-              borderRadius: 3,
-              border: `2px dashed ${borderLine}`,
-            }}
-          >
-            <SchoolRoundedIcon sx={{ fontSize: 44, color: 'text.disabled', mb: 1.5 }} />
-            <Typography variant="body1" color="text.secondary" fontWeight={700}>
-              Seleccioná un grado de Primaria o Secundaria para configurar sus fusiones
-            </Typography>
-          </Box>
-        ) : (
-          <Stack spacing={3}>
-            <Grid container spacing={2}>
-              {materiasOficiales.map((mat) => {
-                const regla = fusionesMap.get(mat.grado_materia_id);
-                const campoColor = getCampoColor(mat.campo_titulo);
-                const esFusionada = Boolean(regla && regla.componentes.length > 0);
-
-                return (
-                  <Grid size={{ xs: 12, md: 6 }} key={mat.grado_materia_id}>
-                    <Card
-                      elevation={0}
-                      sx={{
-                        height: '100%',
-                        borderRadius: 3,
-                        border: `1px solid ${esFusionada ? alpha(primary, 0.45) : borderLine}`,
-                        borderLeft: `4px solid ${campoColor}`,
-                        bgcolor: isDark
-                          ? (esFusionada ? alpha(primary, 0.06) : alpha('#fff', 0.025))
-                          : (esFusionada ? alpha(primary, 0.03) : '#fff'),
-                        transition: 'all 0.2s ease',
-                        '&:hover': {
-                          boxShadow: `0 6px 20px ${alpha(esFusionada ? primary : campoColor, 0.14)}`,
-                        },
-                      }}
-                    >
-                      <CardContent sx={{ p: 2.25, height: '100%', display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}>
-                          <Box sx={{ minWidth: 0 }}>
-                            <Typography variant="caption" fontWeight={800} sx={{ color: campoColor, fontSize: 10.5, letterSpacing: '0.04em' }}>
-                              {mat.campo_titulo}
-                            </Typography>
-                            <Typography variant="subtitle2" fontWeight={800} sx={{ lineHeight: 1.3, mt: 0.25 }}>
-                              {mat.nombre_oficial || mat.materia_nombre}
-                            </Typography>
-                            <Typography variant="caption" color="text.secondary">
-                              Código BD: {mat.materia_codigo} · {mat.materia_nombre}
-                            </Typography>
-                          </Box>
-
-                          <Chip
-                            size="small"
-                            label={esFusionada ? 'Fusionada' : 'Directa (100%)'}
-                            icon={esFusionada ? <MergeTypeRoundedIcon sx={{ fontSize: '14px !important' }} /> : undefined}
-                            sx={{
-                              flexShrink: 0,
-                              fontWeight: 800,
-                              fontSize: 10.5,
-                              bgcolor: esFusionada ? alpha(primary, isDark ? 0.2 : 0.12) : alpha('#6b7280', 0.12),
-                              color: esFusionada ? primary : 'text.secondary',
-                              border: `1px solid ${esFusionada ? alpha(primary, 0.35) : 'transparent'}`,
-                              '& .MuiChip-icon': { color: primary },
-                            }}
-                          />
-                        </Box>
-
-                        {esFusionada && regla && (
-                          <Stack direction="row" flexWrap="wrap" gap={0.75}>
-                            {regla.componentes.map((comp) => (
-                              <Chip
-                                key={comp.origen_gm_id}
-                                size="small"
-                                label={`${comp.origen_nombre} · ${comp.porcentaje}%`}
-                                sx={{
-                                  fontWeight: 700,
-                                  fontSize: 11,
-                                  bgcolor: isDark ? alpha('#fff', 0.06) : alpha('#000', 0.045),
-                                }}
-                              />
-                            ))}
-                          </Stack>
-                        )}
-
-                        <Box sx={{ mt: 'auto', pt: 0.5, display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
-                          {esFusionada && (
-                            <Button
-                              size="small"
-                              color="error"
-                              variant="text"
-                              startIcon={<DeleteOutlineRoundedIcon sx={{ fontSize: 16 }} />}
-                              onClick={() => setConfirmEliminar({ destino: mat, aplicarNivel: false })}
-                              sx={{ textTransform: 'none', fontWeight: 700, borderRadius: 2 }}
-                            >
-                              Quitar
-                            </Button>
-                          )}
-                          <Button
-                            size="small"
-                            variant={esFusionada ? 'outlined' : 'contained'}
-                            startIcon={<SettingsRoundedIcon sx={{ fontSize: 16 }} />}
-                            onClick={() => abrirConfiguracion(mat)}
-                            sx={{
-                              textTransform: 'none',
-                              fontWeight: 800,
-                              borderRadius: 2,
-                              ...(esFusionada
-                                ? { borderColor: alpha(primary, 0.5), color: primary }
-                                : { background: gradBg, color: isDark ? '#000' : '#fff' }),
-                            }}
-                          >
-                            {esFusionada ? 'Editar fusión' : 'Configurar fusión'}
-                          </Button>
-                        </Box>
-                      </CardContent>
-                    </Card>
-                  </Grid>
-                );
-              })}
-            </Grid>
-
-            {/* Materias de apoyo disponibles en este grado */}
-            {materiasApoyo.length > 0 && (
-              <Card elevation={0} sx={{ borderRadius: 3, border: `1px solid ${borderLine}`, bgcolor: isDark ? alpha('#fff', 0.02) : '#fafafa' }}>
-                <CardContent sx={{ p: 2.25 }}>
-                  <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1 }}>
-                    Materias de apoyo asignadas a este grado ({materiasApoyo.length})
-                  </Typography>
-                  <Stack direction="row" flexWrap="wrap" gap={1}>
-                    {materiasApoyo.map((ap) => (
-                      <Chip
-                        key={ap.grado_materia_id}
-                        size="small"
-                        label={`${ap.materia_nombre} (${ap.materia_codigo})${ap.es_componente_externo ? ' · En uso' : ' · Independiente'}`}
-                        sx={{
-                          fontWeight: 700,
-                          fontSize: 11.5,
-                          bgcolor: ap.es_componente_externo ? alpha('#10b981', isDark ? 0.2 : 0.1) : alpha('#6b7280', 0.1),
-                          color: ap.es_componente_externo ? '#10b981' : 'text.secondary',
-                          border: `1px solid ${alpha(ap.es_componente_externo ? '#10b981' : '#6b7280', 0.3)}`,
-                        }}
-                      />
-                    ))}
-                  </Stack>
-                </CardContent>
-              </Card>
-            )}
-          </Stack>
-        )}
-
-        {/* ══ MODAL DE CONFIGURACIÓN DE FUSIÓN ══ */}
-        <Dialog
-          open={modalOpen}
-          onClose={() => !guardando && setModalOpen(false)}
-          fullWidth
-          maxWidth="md"
-          PaperProps={{ sx: { borderRadius: 3 } }}
-        >
-          <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pb: 1 }}>
-            <Box>
-              <Typography variant="h6" fontWeight={900}>
-                Configurar fusión de nota
-              </Typography>
-              <Typography variant="caption" color="text.secondary" fontWeight={600}>
-                Destino SIE: <strong>{materiaDestino?.nombre_oficial || materiaDestino?.materia_nombre}</strong> ({data?.grado?.nombre})
-              </Typography>
-            </Box>
-            <IconButton size="small" onClick={() => !guardando && setModalOpen(false)}>
-              <CloseRoundedIcon />
-            </IconButton>
-          </DialogTitle>
-
-          <DialogContent dividers>
-            <Stack spacing={2.5}>
-              {/* Barra de progreso total 100% */}
+            >
               <Box>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.75 }}>
-                  <Typography variant="caption" fontWeight={800} color="text.secondary">
-                    SUMA DE PONDERACIONES
-                  </Typography>
-                  <Chip
-                    size="small"
-                    icon={
-                      Math.abs(sumaPorcentajes - 100) < 0.01
-                        ? <CheckCircleRoundedIcon sx={{ fontSize: '14px !important' }} />
-                        : <WarningAmberRoundedIcon sx={{ fontSize: '14px !important' }} />
-                    }
-                    label={`Total: ${sumaPorcentajes}%`}
-                    color={Math.abs(sumaPorcentajes - 100) < 0.01 ? 'success' : 'error'}
-                    sx={{ fontWeight: 800 }}
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                  <MergeTypeRoundedIcon
+                    sx={{
+                      color: accentColor,
+                      fontSize: 38,
+                      animation: `${bounce} 1.5s infinite`,
+                    }}
                   />
+                  <Typography
+                    variant="h1"
+                    sx={{
+                      fontSize: { xs: '1.5rem', sm: '2rem', md: '2.5rem' },
+                      fontWeight: 800,
+                      background: gradBg,
+                      WebkitBackgroundClip: 'text',
+                      WebkitTextFillColor: 'transparent',
+                    }}
+                  >
+                    Fusión de Materias SIE
+                  </Typography>
                 </Box>
-                <LinearProgress
-                  variant="determinate"
-                  value={Math.min(100, Math.max(0, sumaPorcentajes))}
-                  color={Math.abs(sumaPorcentajes - 100) < 0.01 ? 'success' : 'error'}
-                  sx={{ height: 8, borderRadius: 4 }}
-                />
-              </Box>
-
-              {hayDuplicados && (
-                <Alert severity="error" sx={{ borderRadius: 2 }}>
-                  No se puede repetir la misma materia componente en una regla.
-                </Alert>
-              )}
-
-              {/* Filas de componentes */}
-              <Stack spacing={1.25}>
-                {componentesDraft.map((comp, idx) => (
-                  <Grid container spacing={1.25} alignItems="center" key={idx}>
-                    <Grid size={{ xs: 12, sm: 6 }}>
-                      <TextField
-                        select
-                        fullWidth
-                        size="small"
-                        label={`Materia componente ${idx + 1}`}
-                        value={comp.origen_gm_id}
-                        onChange={(e) => {
-                          const val = e.target.value === '' ? '' : Number(e.target.value);
-                          setComponentesDraft((prev) => prev.map((it, i) => (i === idx ? { ...it, origen_gm_id: val } : it)));
-                        }}
-                      >
-                        {(data?.materiasGrado ?? []).map((m) => (
-                          <MenuItem key={m.grado_materia_id} value={m.grado_materia_id}>
-                            {m.materia_nombre} ({m.materia_codigo}){!m.es_oficial_sie ? ' · Apoyo' : ''}
-                          </MenuItem>
-                        ))}
-                      </TextField>
-                    </Grid>
-                    <Grid size={{ xs: 5, sm: 2.5 }}>
-                      <TextField
-                        fullWidth
-                        size="small"
-                        type="number"
-                        label="Peso (%)"
-                        inputProps={{ min: 1, max: 100, step: 1 }}
-                        value={comp.porcentaje}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setComponentesDraft((prev) => prev.map((it, i) => (i === idx ? { ...it, porcentaje: val } : it)));
-                        }}
-                      />
-                    </Grid>
-                    <Grid size={{ xs: 5, sm: 2.5 }}>
-                      <TextField
-                        fullWidth
-                        size="small"
-                        type="number"
-                        label="Nota prueba"
-                        inputProps={{ min: 0, max: 100, step: 1 }}
-                        value={comp.notaSimulada}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setComponentesDraft((prev) => prev.map((it, i) => (i === idx ? { ...it, notaSimulada: val } : it)));
-                        }}
-                      />
-                    </Grid>
-                    <Grid size={{ xs: 2, sm: 1 }} sx={{ textAlign: 'center' }}>
-                      <IconButton
-                        size="small"
-                        color="error"
-                        disabled={componentesDraft.length <= 2}
-                        onClick={() => handleQuitarComponente(idx)}
-                      >
-                        <DeleteOutlineRoundedIcon fontSize="small" />
-                      </IconButton>
-                    </Grid>
-                  </Grid>
-                ))}
-              </Stack>
-
-              <Box>
-                <Button
-                  size="small"
-                  startIcon={<AddRoundedIcon />}
-                  onClick={handleAgregarComponente}
-                  sx={{ textTransform: 'none', fontWeight: 700, color: primary }}
+                <Typography
+                  variant="body1"
+                  color="text.secondary"
+                  sx={{ fontWeight: 500, letterSpacing: 0.3, mt: 0.5 }}
                 >
-                  Agregar otra materia componente
-                </Button>
+                  Configurá reglas de ponderación entre materias de apoyo y áreas oficiales del SIE sin sobrescribir las notas de los docentes.
+                </Typography>
               </Box>
 
-              {/* Simulador rápido */}
+              {/* DERECHA: BOTONES DE ACCIÓN RÁPIDA */}
               <Box
                 sx={{
-                  p: 2,
-                  borderRadius: 2.5,
-                  bgcolor: alpha(primary, isDark ? 0.1 : 0.06),
-                  border: `1px solid ${alpha(primary, 0.25)}`,
                   display: 'flex',
+                  gap: 1.5,
                   alignItems: 'center',
-                  justifyContent: 'space-between',
                   flexWrap: 'wrap',
-                  gap: 1,
+                  width: { xs: '100%', md: 'auto' },
+                  justifyContent: { xs: 'flex-start', md: 'flex-end' },
                 }}
               >
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <CalculateRoundedIcon sx={{ color: primary }} />
-                  <Typography variant="body2" fontWeight={700}>
-                    Resultado simulado para SIE y Libreta:
-                  </Typography>
-                </Box>
-                <Typography variant="h5" fontWeight={900} sx={{ color: primary }}>
-                  {notaSimuladaFinal !== null ? `${notaSimuladaFinal} pts` : '—'}
-                </Typography>
+                <Button
+                  variant="outlined"
+                  startIcon={<InfoOutlinedIcon sx={{ fontSize: 18 }} />}
+                  onClick={() => setGuiaOpen(true)}
+                  sx={{
+                    borderRadius: '12px',
+                    fontWeight: 700,
+                    textTransform: 'none',
+                    px: 2.2,
+                    py: 1,
+                    borderColor: alpha(accentColor, 0.4),
+                    color: accentColor,
+                    '&:hover': {
+                      borderColor: accentColor,
+                      bgcolor: alpha(accentColor, 0.1),
+                    },
+                  }}
+                >
+                  Cómo funciona
+                </Button>
+
+                <Button
+                  variant="outlined"
+                  startIcon={<RefreshRoundedIcon sx={{ fontSize: 18 }} />}
+                  onClick={cargarFusiones}
+                  disabled={loadingData || !gradoId}
+                  sx={{
+                    borderRadius: '12px',
+                    fontWeight: 700,
+                    textTransform: 'none',
+                    px: 2.2,
+                    py: 1,
+                    borderColor: alpha('#10b981', 0.45),
+                    color: '#10b981',
+                    '&:hover': {
+                      borderColor: '#10b981',
+                      bgcolor: alpha('#10b981', 0.1),
+                    },
+                  }}
+                >
+                  Recargar
+                </Button>
+
+                {activeTab === 0 && (
+                  <ToggleButtonGroup
+                    value={viewMode}
+                    exclusive
+                    onChange={(_, newMode) => newMode && setViewMode(newMode)}
+                    size="small"
+                    sx={{
+                      borderRadius: '12px',
+                      bgcolor: isDark ? alpha('#fff', 0.03) : alpha('#000', 0.02),
+                      border: `1px solid ${alpha(isDark ? '#fff' : '#000', 0.08)}`,
+                      p: 0.3,
+                      '& .MuiToggleButton-root': {
+                        borderRadius: '10px !important',
+                        border: 'none',
+                        px: 1.8,
+                        py: 0.7,
+                        fontWeight: 700,
+                        textTransform: 'none',
+                        fontSize: '0.82rem',
+                        color: 'text.secondary',
+                        '&.Mui-selected': {
+                          background: gradBg,
+                          color: isDark ? '#000' : '#fff',
+                          boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+                        },
+                      },
+                    }}
+                  >
+                    <ToggleButton value="cards">
+                      <ViewModuleIcon sx={{ fontSize: 19, mr: 0.6 }} />
+                      Tarjetas
+                    </ToggleButton>
+                    <ToggleButton value="table">
+                      <TableRowsIcon sx={{ fontSize: 19, mr: 0.6 }} />
+                      Tabla
+                    </ToggleButton>
+                  </ToggleButtonGroup>
+                )}
+
+                <Button
+                  variant="contained"
+                  startIcon={<AddIcon />}
+                  onClick={abrirNuevaFusion}
+                  disabled={!gradoId || totalOficiales === 0}
+                  sx={{
+                    borderRadius: '12px',
+                    fontWeight: 800,
+                    textTransform: 'none',
+                    px: 3,
+                    py: 1.1,
+                    background: gradBg,
+                    color: isDark ? '#000' : '#fff',
+                    boxShadow: isDark
+                      ? '0 4px 14px rgba(250, 204, 21, 0.4)'
+                      : '0 4px 14px rgba(2, 136, 209, 0.4)',
+                    '&:hover': {
+                      background: isDark
+                        ? 'linear-gradient(135deg, #eab308 0%, #d97706 100%)'
+                        : 'linear-gradient(135deg, #0277bd 0%, #014377 100%)',
+                    },
+                  }}
+                >
+                  Nueva Fusión
+                </Button>
               </Box>
+            </Box>
 
-              <Divider />
-
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={aplicarANivel}
-                    onChange={(e) => setAplicarANivel(e.target.checked)}
-                    color="warning"
-                  />
-                }
-                label={
-                  <Typography variant="body2" fontWeight={600}>
-                    Aplicar esta misma regla a <strong>todos los grados</strong> de {data?.grado?.nivel_nombre}
-                  </Typography>
-                }
-              />
-            </Stack>
-          </DialogContent>
-
-          <DialogActions sx={{ p: 2 }}>
-            <Button
-              onClick={() => setModalOpen(false)}
-              disabled={guardando}
-              sx={{ textTransform: 'none', fontWeight: 700 }}
-            >
-              Cancelar
-            </Button>
-            <Button
-              variant="contained"
-              onClick={handleGuardar}
-              disabled={!esDraftValido || guardando}
-              startIcon={guardando ? <CircularProgress size={16} /> : <CheckCircleRoundedIcon />}
+            {/* ══ BARRA DE CONTEXTO ACADÉMICO (Gestión · Nivel · Grado) ══ */}
+            <Box
               sx={{
-                textTransform: 'none',
-                fontWeight: 800,
-                borderRadius: 2,
-                background: gradBg,
-                color: isDark ? '#000' : '#fff',
+                p: { xs: 2, md: 2.5 },
+                mb: 3,
+                borderRadius: '18px',
+                bgcolor: isDark ? alpha('#fff', 0.02) : '#fff',
+                border: `1px solid ${alpha(isDark ? '#fff' : '#000', 0.08)}`,
+                boxShadow: isDark
+                  ? '0 4px 20px rgba(0,0,0,0.2)'
+                  : '0 4px 20px rgba(0,0,0,0.03)',
               }}
             >
-              {guardando ? 'Guardando...' : 'Guardar regla'}
-            </Button>
-          </DialogActions>
-        </Dialog>
+              {loadingInit ? (
+                <Grid container spacing={2}>
+                  {[1, 2, 3].map((i) => (
+                    <Grid size={{ xs: 12, sm: 4 }} key={i}>
+                      <Skeleton variant="rounded" height={42} sx={{ borderRadius: '14px' }} />
+                    </Grid>
+                  ))}
+                </Grid>
+              ) : (
+                <Grid container spacing={2} alignItems="center">
+                  <Grid size={{ xs: 12, sm: 4 }}>
+                    <TextField
+                      select
+                      fullWidth
+                      size="small"
+                      label="Gestión / Período Académico"
+                      value={periodoId}
+                      onChange={(e) => setPeriodoId(Number(e.target.value))}
+                      InputProps={{
+                        startAdornment: (
+                          <CalendarMonthRoundedIcon sx={{ color: accentColor, fontSize: 19, mr: 1 }} />
+                        ),
+                      }}
+                      sx={selectSx}
+                    >
+                      {periodos.map((p) => (
+                        <MenuItem key={p.id} value={p.id}>
+                          {p.nombre}
+                          {p.activo ? ' (Activa)' : ''}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                  </Grid>
 
-        {/* ══ MODAL CONFIRMAR ELIMINACIÓN ══ */}
-        <Dialog
-          open={Boolean(confirmEliminar)}
-          onClose={() => !eliminando && setConfirmEliminar(null)}
-          maxWidth="xs"
-          fullWidth
-          PaperProps={{ sx: { borderRadius: 3 } }}
-        >
-          <DialogTitle sx={{ fontWeight: 900 }}>Quitar regla de fusión</DialogTitle>
-          <DialogContent>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              ¿Seguro que querés volver <strong>{confirmEliminar?.destino.nombre_oficial || confirmEliminar?.destino.materia_nombre}</strong> a evaluación directa (100% su propia nota)? Las notas reales de los docentes no se borrarán.
-            </Typography>
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={Boolean(confirmEliminar?.aplicarNivel)}
-                  onChange={(e) =>
-                    setConfirmEliminar((prev) => (prev ? { ...prev, aplicarNivel: e.target.checked } : null))
-                  }
-                  color="error"
+                  <Grid size={{ xs: 12, sm: 4 }}>
+                    <TextField
+                      select
+                      fullWidth
+                      size="small"
+                      label="Nivel Académico"
+                      value={nivelId}
+                      onChange={(e) => {
+                        setNivelId(Number(e.target.value));
+                        setCampoFilter('');
+                      }}
+                      InputProps={{
+                        startAdornment: (
+                          <LayersRoundedIcon sx={{ color: '#3b82f6', fontSize: 19, mr: 1 }} />
+                        ),
+                      }}
+                      sx={selectSx}
+                    >
+                      {niveles.map((n) => (
+                        <MenuItem key={n.id} value={n.id}>
+                          {n.nombre}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                  </Grid>
+
+                  <Grid size={{ xs: 12, sm: 4 }}>
+                    <TextField
+                      select
+                      fullWidth
+                      size="small"
+                      label="Grado"
+                      value={gradoId}
+                      onChange={(e) => {
+                        setGradoId(Number(e.target.value));
+                        setCampoFilter('');
+                      }}
+                      disabled={grados.length === 0}
+                      InputProps={{
+                        startAdornment: (
+                          <SchoolIcon sx={{ color: '#10b981', fontSize: 19, mr: 1 }} />
+                        ),
+                      }}
+                      sx={selectSx}
+                    >
+                      {grados.map((g) => (
+                        <MenuItem key={g.id} value={g.id}>
+                          {g.nombre}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                  </Grid>
+                </Grid>
+              )}
+            </Box>
+
+            {/* ══ 4 TARJETAS DE ESTADÍSTICAS (Estilo exacto Reserva de Cupos) ══ */}
+            <Grid container spacing={3} sx={{ mb: 3 }}>
+              <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                <StatCard
+                  title="Materias Oficiales SIE"
+                  value={loadingData || loadingInit ? '...' : totalOficiales}
+                  icon={<SchoolIcon />}
+                  color={accentColor}
+                  subtitle={`Malla oficial de ${gradoActual?.nombre || 'grado'}`}
                 />
-              }
-              label={
-                <Typography variant="body2" fontWeight={600}>
-                  Quitar también en todos los grados de {data?.grado?.nivel_nombre}
-                </Typography>
-              }
-            />
-          </DialogContent>
-          <DialogActions sx={{ p: 2 }}>
-            <Button onClick={() => setConfirmEliminar(null)} disabled={eliminando} sx={{ textTransform: 'none' }}>
-              Cancelar
-            </Button>
-            <Button
-              variant="contained"
-              color="error"
-              onClick={handleEliminar}
-              disabled={eliminando}
-              sx={{ textTransform: 'none', fontWeight: 800, borderRadius: 2 }}
-            >
-              {eliminando ? 'Quitando...' : 'Quitar regla'}
-            </Button>
-          </DialogActions>
-        </Dialog>
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                <StatCard
+                  title="Reglas de Fusión"
+                  value={loadingData || loadingInit ? '...' : totalFusionadas}
+                  icon={<MergeTypeRoundedIcon />}
+                  color="#10b981"
+                  subtitle="Materias con ponderación activa"
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                <StatCard
+                  title="Evaluación Directa"
+                  value={loadingData || loadingInit ? '...' : totalDirectas}
+                  icon={<CheckCircleIcon />}
+                  color="#3b82f6"
+                  subtitle="100% nota del docente"
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                <StatCard
+                  title="Materias de Apoyo"
+                  value={loadingData || loadingInit ? '...' : materiasApoyo.length}
+                  icon={<ExtensionRoundedIcon />}
+                  color={apoyoSinUso > 0 ? '#f59e0b' : '#10b981'}
+                  subtitle={
+                    materiasApoyo.length === 0
+                      ? 'Sin materias optativas'
+                      : `${apoyoEnUso} integradas · ${apoyoSinUso} independientes`
+                  }
+                />
+              </Grid>
+            </Grid>
+
+            {/* ══ SUB-BARRA DISTRIBUCIÓN POR CAMPOS (Espejo Distribución Académica) ══ */}
+            <Box sx={{ display: 'flex', gap: 1.5, mb: 3, flexWrap: 'wrap', alignItems: 'center' }}>
+              <Typography
+                variant="caption"
+                sx={{
+                  fontWeight: 700,
+                  color: 'text.secondary',
+                  textTransform: 'uppercase',
+                  letterSpacing: 0.5,
+                }}
+              >
+                Distribución por Campos:
+              </Typography>
+              {distribucionCampos.map((campo) => {
+                const seleccionado = campoFilter === campo.titulo;
+                return (
+                  <Chip
+                    key={campo.titulo}
+                    size="small"
+                    clickable
+                    onClick={() => {
+                      setCampoFilter((prev) => (prev === campo.titulo ? '' : campo.titulo));
+                      setActiveTab(0);
+                    }}
+                    label={`${campo.corto.split(' ')[0]}: ${campo.count}`}
+                    sx={{
+                      fontWeight: 700,
+                      bgcolor: seleccionado ? campo.color : alpha(campo.color, 0.12),
+                      color: seleccionado ? '#fff' : campo.color,
+                      border: `1px solid ${alpha(campo.color, seleccionado ? 1 : 0.28)}`,
+                      transition: 'all 0.2s ease',
+                    }}
+                  />
+                );
+              })}
+              <Box sx={{ flexGrow: 1 }} />
+              <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
+                Total materias en grado: <strong>{materiasGrado.length}</strong> ({totalOficiales} oficiales · {materiasApoyo.length} apoyo)
+              </Typography>
+            </Box>
+
+            {/* ══ PESTAÑAS CON BADGES PILL (Estilo exacto Reserva de Cupos) ══ */}
+            <Fade in timeout={450}>
+              <Box sx={{ mb: 3 }}>
+                <Tabs
+                  value={activeTab}
+                  onChange={(_, v: number) => setActiveTab(v)}
+                  variant="scrollable"
+                  scrollButtons="auto"
+                  allowScrollButtonsMobile
+                  sx={{
+                    background: gradBg,
+                    borderRadius: '16px',
+                    p: { xs: 0.6, md: 0.9 },
+                    minHeight: { xs: 40, md: 48 },
+                    boxShadow: isDark
+                      ? '0 6px 22px rgba(250, 204, 21, 0.28)'
+                      : '0 6px 22px rgba(2, 136, 209, 0.28)',
+                    '& .MuiTabs-flexContainer': {
+                      flexWrap: 'nowrap',
+                      gap: 0.6,
+                    },
+                    '& .MuiTabs-scrollButtons': {
+                      color: isDark ? '#000' : '#fff',
+                      width: { xs: 28, md: 40 },
+                      flexShrink: 0,
+                      '&.Mui-disabled': { opacity: 0.3 },
+                    },
+                    '& .MuiTab-root': {
+                      borderRadius: '12px',
+                      textTransform: 'none',
+                      fontWeight: 700,
+                      minWidth: 'max-content',
+                      flexShrink: 0,
+                      minHeight: { xs: 38, md: 44 },
+                      fontSize: { xs: '0.8rem', md: '0.9rem' },
+                      whiteSpace: 'nowrap',
+                      color: isDark ? alpha('#000', 0.72) : alpha('#fff', 0.85),
+                      px: { xs: 2, md: 2.8 },
+                      transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                      '&:hover': {
+                        color: isDark ? '#000' : '#fff',
+                        bgcolor: isDark ? alpha('#000', 0.1) : alpha('#fff', 0.12),
+                      },
+                    },
+                    '& .Mui-selected': {
+                      color: `${isDark ? '#000' : '#fff'} !important`,
+                      bgcolor: isDark ? alpha('#000', 0.2) : alpha('#fff', 0.24),
+                      boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
+                    },
+                    '& .MuiTabs-indicator': {
+                      backgroundColor: isDark ? '#000' : '#fff',
+                      height: 3,
+                      borderRadius: '3px 3px 0 0',
+                    },
+                  }}
+                >
+                  <Tab
+                    icon={<ListAltIcon sx={{ mr: 0.8, fontSize: 19 }} />}
+                    iconPosition="start"
+                    label={
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                        <span>Malla Oficial SIE</span>
+                        <Box
+                          sx={{
+                            fontSize: '0.68rem',
+                            fontWeight: 800,
+                            bgcolor: isDark ? alpha('#000', 0.25) : alpha('#fff', 0.25),
+                            color: isDark ? '#000' : '#fff',
+                            borderRadius: '20px',
+                            px: 0.9,
+                            py: 0.1,
+                          }}
+                        >
+                          {totalOficiales}
+                        </Box>
+                      </Box>
+                    }
+                  />
+                  <Tab
+                    icon={<MergeTypeRoundedIcon sx={{ mr: 0.8, fontSize: 19 }} />}
+                    iconPosition="start"
+                    label={
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                        <span>Reglas Activas</span>
+                        <Box
+                          sx={{
+                            fontSize: '0.68rem',
+                            fontWeight: 800,
+                            bgcolor:
+                              totalFusionadas > 0
+                                ? '#10b981'
+                                : isDark
+                                  ? alpha('#000', 0.25)
+                                  : alpha('#fff', 0.25),
+                            color:
+                              totalFusionadas > 0
+                                ? '#ffffff'
+                                : isDark
+                                  ? '#000'
+                                  : '#fff',
+                            borderRadius: '20px',
+                            px: 0.9,
+                            py: 0.1,
+                            boxShadow: totalFusionadas > 0 ? '0 2px 6px rgba(16, 185, 129, 0.4)' : 'none',
+                          }}
+                        >
+                          {totalFusionadas}
+                        </Box>
+                      </Box>
+                    }
+                  />
+                  <Tab
+                    icon={<ExtensionRoundedIcon sx={{ mr: 0.8, fontSize: 19 }} />}
+                    iconPosition="start"
+                    label={
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                        <span>Materias de Apoyo</span>
+                        <Box
+                          sx={{
+                            fontSize: '0.68rem',
+                            fontWeight: 800,
+                            bgcolor:
+                              apoyoSinUso > 0
+                                ? '#f59e0b'
+                                : isDark
+                                  ? alpha('#000', 0.25)
+                                  : alpha('#fff', 0.25),
+                            color:
+                              apoyoSinUso > 0
+                                ? '#ffffff'
+                                : isDark
+                                  ? '#000'
+                                  : '#fff',
+                            borderRadius: '20px',
+                            px: 0.9,
+                            py: 0.1,
+                            boxShadow: apoyoSinUso > 0 ? '0 2px 6px rgba(245, 158, 11, 0.4)' : 'none',
+                          }}
+                        >
+                          {materiasApoyo.length}
+                        </Box>
+                      </Box>
+                    }
+                  />
+                  <Tab
+                    icon={<CalculateRoundedIcon sx={{ mr: 0.8, fontSize: 19 }} />}
+                    iconPosition="start"
+                    label={
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                        <span>Simulador SIE</span>
+                        <Box
+                          sx={{
+                            fontSize: '0.68rem',
+                            fontWeight: 800,
+                            bgcolor: isDark ? alpha('#000', 0.25) : alpha('#fff', 0.25),
+                            color: isDark ? '#000' : '#fff',
+                            borderRadius: '20px',
+                            px: 0.9,
+                            py: 0.1,
+                          }}
+                        >
+                          Estricto
+                        </Box>
+                      </Box>
+                    }
+                  />
+                </Tabs>
+              </Box>
+            </Fade>
+
+            {/* ══ CONTENIDO DE TABS ══ */}
+            {activeTab === 0 && (
+              <MallaOficialTab
+                materiasOficiales={materiasOficiales}
+                fusionesMap={fusionesMap}
+                isLoading={loadingData || loadingInit}
+                viewMode={viewMode}
+                searchTerm={searchTerm}
+                setSearchTerm={setSearchTerm}
+                campoFilter={campoFilter}
+                setCampoFilter={setCampoFilter}
+                modalidadFilter={modalidadFilter}
+                setModalidadFilter={setModalidadFilter}
+                periodoNombre={periodoActual?.nombre}
+                onConfigure={abrirConfigurarDestino}
+                onDelete={(mat) => setConfirmEliminar(mat)}
+                onSimular={handleSimular}
+              />
+            )}
+
+            {activeTab === 1 && (
+              <ReglasActivasTab
+                fusiones={fusiones}
+                materiasOficiales={materiasOficiales}
+                isLoading={loadingData || loadingInit}
+                onRefresh={cargarFusiones}
+                onNuevaFusion={abrirNuevaFusion}
+                onEdit={abrirConfigurarDestino}
+                onDelete={(mat) => setConfirmEliminar(mat)}
+                onSimular={handleSimular}
+              />
+            )}
+
+            {activeTab === 2 && (
+              <MateriasApoyoTab
+                materiasApoyo={materiasApoyo}
+                fusiones={fusiones}
+                materiasOficiales={materiasOficiales}
+                isLoading={loadingData || loadingInit}
+                onFusionarApoyo={abrirFusionarApoyo}
+                onEditarReglaDestino={abrirConfigurarDestino}
+              />
+            )}
+
+            {activeTab === 3 && (
+              <SimuladorFusionTab
+                fusiones={fusiones}
+                materiasOficiales={materiasOficiales}
+                reglaInicialId={simuladorReglaId}
+                onNuevaFusion={abrirNuevaFusion}
+              />
+            )}
+          </Box>
+        </Fade>
+
+        {/* ══ MODALES ══ */}
+        <ModalConfigurarFusion
+          open={modalOpen}
+          onClose={() => setModalOpen(false)}
+          periodoId={periodoId}
+          gradoId={gradoId}
+          gradoNombre={data?.grado?.nombre || gradoActual?.nombre}
+          nivelNombre={data?.grado?.nivel_nombre || nivelActual?.nombre}
+          materiasGrado={materiasGrado}
+          materiasOficiales={materiasOficiales}
+          materiasApoyo={materiasApoyo}
+          fusionesMap={fusionesMap}
+          materiaDestinoInicial={destinoSeleccionado}
+          materiaApoyoInicial={apoyoSeleccionado}
+          onSaved={cargarFusiones}
+          onNotify={showSnackbar}
+        />
+
+        <ModalEliminarFusion
+          open={Boolean(confirmEliminar)}
+          destino={confirmEliminar}
+          periodoId={periodoId}
+          gradoId={gradoId}
+          nivelNombre={data?.grado?.nivel_nombre || nivelActual?.nombre}
+          onClose={() => setConfirmEliminar(null)}
+          onDeleted={cargarFusiones}
+          onNotify={showSnackbar}
+        />
+
+        <ModalGuiaFusion open={guiaOpen} onClose={() => setGuiaOpen(false)} />
+
+        {/* ══ SNACKBAR FEEDBACK (Estilo exacto Reserva de Cupos) ══ */}
+        <Snackbar
+          open={snackbar.open}
+          autoHideDuration={4000}
+          onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
+          anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+          TransitionComponent={Fade}
+        >
+          <Alert
+            onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
+            severity={snackbar.severity}
+            variant="filled"
+            sx={{
+              width: '100%',
+              borderRadius: '12px',
+              fontWeight: 600,
+              fontSize: '0.9rem',
+              boxShadow: '0 8px 24px rgba(0,0,0,0.25)',
+              alignItems: 'center',
+              bgcolor: snackbar.severity === 'success' ? '#10b981' : undefined,
+            }}
+          >
+            {snackbar.message}
+          </Alert>
+        </Snackbar>
       </Container>
     </Box>
   );
