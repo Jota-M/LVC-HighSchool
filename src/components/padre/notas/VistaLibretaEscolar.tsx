@@ -22,7 +22,7 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import ExpandLessRoundedIcon from '@mui/icons-material/ExpandLessRounded';
 
-import type { LibretaEscolarData } from '@/types/padreNotasTypes';
+import type { LibretaEscolarData, MateriaFusionInfo } from '@/types/padreNotasTypes';
 
 const fadeUp = keyframes`
   from { opacity: 0; transform: translateY(14px); }
@@ -129,6 +129,68 @@ const NotaPill: React.FC<{
       }}
     >
       {valor}
+    </Box>
+  );
+};
+
+// ──────────────────────────────────────────────
+// DESGLOSE DISCRETO DE FUSIÓN (SOLO EN PANTALLA)
+// ──────────────────────────────────────────────
+const FusionBreakdownLine: React.FC<{ fusion?: MateriaFusionInfo | null; isDark: boolean }> = ({
+  fusion,
+  isDark,
+}) => {
+  if (!fusion || !fusion.componentes || fusion.componentes.length === 0) return null;
+
+  // Buscar el trimestre más reciente con al menos una nota registrada
+  const triReciente = [3, 2, 1].find((tri) =>
+    fusion.componentes.some((c) => {
+      const val = tri === 1 ? c.t1 : tri === 2 ? c.t2 : c.t3;
+      return val !== null && val !== undefined;
+    })
+  );
+
+  const resumenTexto = fusion.componentes
+    .map((c) => {
+      const val = triReciente === 1 ? c.t1 : triReciente === 2 ? c.t2 : triReciente === 3 ? c.t3 : null;
+      return val !== null && val !== undefined
+        ? `${c.nombre} ${val} (${c.porcentaje}%)`
+        : `${c.nombre} (${c.porcentaje}%)`;
+    })
+    .join(' + ');
+
+  const triIncompleto = [3, 2, 1].find((tri) => fusion.incompleta?.[tri]);
+  const faltantes = triIncompleto ? fusion.faltantes?.[triIncompleto] ?? [] : [];
+
+  return (
+    <Box sx={{ mt: 0.45 }}>
+      <Typography
+        variant="caption"
+        sx={{
+          display: 'block',
+          fontSize: 10.2,
+          lineHeight: 1.3,
+          color: isDark ? alpha('#fff', 0.55) : alpha('#000', 0.55),
+          fontWeight: 500,
+        }}
+      >
+        {triReciente ? `T${triReciente}: ` : 'Compuesta: '}
+        {resumenTexto}
+      </Typography>
+      {triIncompleto && faltantes.length > 0 && (
+        <Typography
+          variant="caption"
+          sx={{
+            display: 'inline-block',
+            mt: 0.25,
+            fontSize: 9.8,
+            fontWeight: 700,
+            color: '#f59e0b',
+          }}
+        >
+          T{triIncompleto} pendiente: falta nota de {faltantes.join(', ')}
+        </Typography>
+      )}
     </Box>
   );
 };
@@ -752,6 +814,7 @@ const VistaLibretaEscolar: React.FC<Props> = ({
                                 <Typography variant="body2" fontWeight={700} sx={{ fontSize: 12, lineHeight: 1.3 }}>
                                   {mat.nombre}
                                 </Typography>
+                                <FusionBreakdownLine fusion={mat.fusion} isDark={isDark} />
                               </TableCell>
 
                               {/* 1er, 2do y 3er Trimestre */}
@@ -883,13 +946,16 @@ const VistaLibretaEscolar: React.FC<Props> = ({
                                     mb: 1,
                                   }}
                                 >
-                                  <Typography
-                                    variant="body2"
-                                    fontWeight={700}
-                                    sx={{ fontSize: 12.2, lineHeight: 1.3, flex: 1, minWidth: 0 }}
-                                  >
-                                    {mat.nombre}
-                                  </Typography>
+                                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                                    <Typography
+                                      variant="body2"
+                                      fontWeight={700}
+                                      sx={{ fontSize: 12.2, lineHeight: 1.3 }}
+                                    >
+                                      {mat.nombre}
+                                    </Typography>
+                                    <FusionBreakdownLine fusion={mat.fusion} isDark={isDark} />
+                                  </Box>
                                   <Box sx={{ textAlign: 'right', flexShrink: 0 }}>
                                     <Typography
                                       variant="caption"

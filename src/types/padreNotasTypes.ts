@@ -122,6 +122,21 @@ export interface FiltrosNotasPadre {
 // LIBRETA ESCOLAR ELECTRÓNICA (VISTA PADRE)
 // =============================================
 
+export interface MateriaFusionComponente {
+  codigo: string;
+  nombre: string;
+  porcentaje: number;
+  t1: number | null;
+  t2: number | null;
+  t3: number | null;
+}
+
+export interface MateriaFusionInfo {
+  componentes: MateriaFusionComponente[];
+  incompleta: Record<number, boolean>;
+  faltantes: Record<number, string[]>;
+}
+
 export interface MateriaLibretaItem {
   nombre: string;
   codigo: string;
@@ -137,6 +152,7 @@ export interface MateriaLibretaItem {
   aprobadoAnual: boolean | null;
   promedioNumeral: number;
   promedioLiteral: string;
+  fusion?: MateriaFusionInfo | null;
 }
 
 export interface CampoLibretaGrupo {

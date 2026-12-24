@@ -472,6 +472,12 @@ const sections = [
         roles: ['super_admin'],
 
       },
+      {
+        title: 'Fusión de Materias (SIE)',
+        to: '/dashboard/admin/fusion-materias',
+        icon: <CalculateIcon />,
+        roles: ['super_admin', 'secretaria'],
+      },
     ],
   },
   {
