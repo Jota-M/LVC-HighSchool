@@ -4,6 +4,7 @@ export interface Usuario {
   id: number;
   username: string;
   email: string;
+  nombre_completo?: string | null;
   activo: boolean;
   verificado: boolean;
   ultimo_acceso: string;

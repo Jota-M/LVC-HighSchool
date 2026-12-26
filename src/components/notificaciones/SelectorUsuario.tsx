@@ -58,7 +58,7 @@ const ROLES: RolConfig[] = [
     desc: 'Profesores activos del sistema',
   },
   {
-    value: 'padre_familia',
+    value: 'padre',
     label: 'Padre / Tutor',
     labelPlural: 'Padres y tutores',
     color: '#d97706',
@@ -96,6 +96,15 @@ const getRolConfig = (usuario: Usuario): RolConfig => {
 };
 
 // ─── Avatar iniciales ────────────────────────────────────────────────────────
+const getInitials = (usuario: Usuario): string => {
+  const base = (usuario.nombre_completo || usuario.username || '').trim();
+  const parts = base.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return base.slice(0, 2).toUpperCase();
+};
+
 const UserAvatar: React.FC<{ usuario: Usuario; size?: number; color: string }> = ({
   usuario, size = 38, color,
 }) => (
@@ -107,7 +116,7 @@ const UserAvatar: React.FC<{ usuario: Usuario; size?: number; color: string }> =
     fontSize: size * 0.34, fontWeight: 800, color, lineHeight: 1,
     userSelect: 'none',
   }}>
-    {usuario.username.slice(0, 2).toUpperCase()}
+    {getInitials(usuario)}
   </Box>
 );
 
@@ -139,10 +148,10 @@ const ResultCard: React.FC<{
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography variant="caption" fontWeight={700}
           sx={{ fontSize: 13, display: 'block' }} noWrap>
-          {usuario.username}
+          {usuario.nombre_completo || usuario.username}
         </Typography>
         <Typography variant="caption" color="text.disabled" sx={{ fontSize: 11 }} noWrap>
-          {usuario.email}
+          {usuario.nombre_completo ? `@${usuario.username} · ${usuario.email}` : usuario.email}
         </Typography>
       </Box>
       {!usuario.activo && (
@@ -177,7 +186,7 @@ const SelectedCard: React.FC<{
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography variant="caption" fontWeight={800}
           sx={{ fontSize: 13.5, color: accentColor, display: 'block' }}>
-          {usuario.username}
+          {usuario.nombre_completo || usuario.username}
         </Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, mt: 0.2, flexWrap: 'wrap' }}>
           <Box sx={{
@@ -190,7 +199,7 @@ const SelectedCard: React.FC<{
             {rolConfig.label}
           </Box>
           <Typography variant="caption" color="text.secondary" noWrap sx={{ fontSize: 11 }}>
-            {usuario.email}
+            {usuario.nombre_completo ? `@${usuario.username} · ${usuario.email}` : usuario.email}
           </Typography>
           <Typography variant="caption" color="text.disabled" sx={{ fontSize: 10 }}>
             · ID #{usuario.id}

@@ -184,7 +184,7 @@ const VistaExito: React.FC<{
                   <Chip label={cfg?.label} size="small"
                     sx={{ bgcolor: alpha(accentColor, 0.15), color: accentColor, fontWeight: 700, fontSize: 11 }} />
                   {usuarioDest
-                    ? <Chip label={`👤 ${usuarioDest.username}`} size="small"
+                    ? <Chip label={`👤 ${usuarioDest.nombre_completo || usuarioDest.username}`} size="small"
                         sx={{ bgcolor: alpha(accentColor, 0.1), color: accentColor, fontWeight: 700, fontSize: 11 }} />
                     : <Chip label={`${audiencia?.icon} ${audiencia?.label}`} size="small"
                         sx={{ bgcolor: isDark ? alpha('#fff', 0.08) : '#f0f0f0', fontSize: 11 }} />
