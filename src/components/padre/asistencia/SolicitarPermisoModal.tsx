@@ -7,14 +7,13 @@
 // Stepper por un formulario de una sola vista (como el de productos);
 // la validación ocurre al enviar.
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   Dialog,
   DialogContent,
   Box,
   Typography,
   TextField,
-  MenuItem,
   FormControlLabel,
   Switch,
   Button,
@@ -23,6 +22,7 @@ import {
   useTheme,
   alpha,
   CircularProgress,
+  Checkbox,
 } from '@mui/material';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import EventBusyRoundedIcon from '@mui/icons-material/EventBusyRounded';
@@ -32,9 +32,16 @@ import AttachFileRoundedIcon from '@mui/icons-material/AttachFileRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
 import InsertDriveFileRoundedIcon from '@mui/icons-material/InsertDriveFileRounded';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { keyframes } from '@mui/system';
 
-import { HijoInfo, CrearPermisoHijoDTO } from '@/types/padreAsistenciaTypes';
+import {
+  HijoInfo,
+  CrearPermisoHijoDTO,
+  MateriaDiaHijo,
+  MateriasDiaResponse,
+} from '@/types/padreAsistenciaTypes';
+import { getMateriasDiaDelHijo } from '@/services/padreAsistenciaService';
 import { MOTIVOS_PERMISO } from '@/types/asistenciaTypes';
 
 // ──────────────────────────────────────────────
@@ -64,10 +71,24 @@ interface FormState {
   motivo: string;
   descripcion: string;
   es_dia_completo: boolean;
-  hora_inicio: string;
-  hora_fin: string;
-  asignacion_docente_id: string; // '' = día completo
 }
+
+const getFechaLocalIso = (offsetDias = 0): string => {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDias);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+const getFechaInicialHabil = (): string => {
+  const d = new Date();
+  return d.getDay() === 0 ? getFechaLocalIso(1) : getFechaLocalIso(0);
+};
+
+const formatearRangoMateria = (m: MateriaDiaHijo): string | null => {
+  if (m.hora_inicio && m.hora_fin) return `${m.hora_inicio} – ${m.hora_fin}`;
+  if (m.horarios_texto) return m.horarios_texto;
+  return null;
+};
 
 // ── pequeño helper visual: eyebrow de sección (ícono + etiqueta + regla) ────
 const SectionLabel: React.FC<{ icon: React.ReactNode; children: React.ReactNode; brand: string; borderField: string }> = ({
@@ -130,39 +151,124 @@ const SolicitarPermisoModal: React.FC<Props> = ({
     '& .MuiOutlinedInput-notchedOutline': { borderRadius: `${R} !important` },
   };
 
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = getFechaLocalIso(0);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [archivoPreview, setArchivoPreview] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [exito, setExito] = useState(false);
 
   const [form, setForm] = useState<FormState>({
-    fecha_ausencia: '',
+    fecha_ausencia: getFechaInicialHabil(),
     motivo: '',
     descripcion: '',
     es_dia_completo: true,
-    hora_inicio: '',
-    hora_fin: '',
-    asignacion_docente_id: '',
   });
 
-  const [errores, setErrores] = useState<Partial<FormState>>({});
+  const [materiasResp, setMateriasResp] = useState<MateriasDiaResponse | null>(null);
+  const [loadingMaterias, setLoadingMaterias] = useState(false);
+  const [materiasError, setMateriasError] = useState<string | null>(null);
+  const [materiasSeleccionadas, setMateriasSeleccionadas] = useState<number[]>([]);
+  const [errorMaterias, setErrorMaterias] = useState<string | null>(null);
+
+  const [errores, setErrores] = useState<Partial<Record<keyof FormState, string>>>({});
   const [error, setError] = useState<string | null>(null);
+
+  // Al abrir el modal, garantizar fecha inicial válida
+  useEffect(() => {
+    if (open && !form.fecha_ausencia) {
+      setForm(prev => ({ ...prev, fecha_ausencia: getFechaInicialHabil() }));
+    }
+  }, [open, form.fecha_ausencia]);
+
+  // Cargar materias programadas del día cuando cambia la fecha o el hijo
+  useEffect(() => {
+    if (!open || !hijo || !form.fecha_ausencia) return;
+    let cancelado = false;
+    setLoadingMaterias(true);
+    setMateriasError(null);
+    setMateriasSeleccionadas([]);
+    setErrorMaterias(null);
+
+    getMateriasDiaDelHijo(hijo.estudiante_id, form.fecha_ausencia)
+      .then(data => {
+        if (!cancelado) setMateriasResp(data);
+      })
+      .catch((err: any) => {
+        if (!cancelado) {
+          setMateriasResp(null);
+          setMateriasError(err.response?.data?.message || 'No se pudo cargar el horario del día.');
+        }
+      })
+      .finally(() => {
+        if (!cancelado) setLoadingMaterias(false);
+      });
+
+    return () => {
+      cancelado = true;
+    };
+  }, [open, hijo, form.fecha_ausencia]);
+
+  const materiasDia = useMemo<MateriaDiaHijo[]>(() => {
+    if (materiasResp && materiasResp.materias.length > 0) {
+      return materiasResp.materias;
+    }
+    if (materiasResp && (materiasResp.es_domingo || materiasResp.tiene_horario_publicado)) {
+      return [];
+    }
+    if (materiasResp && !materiasResp.tiene_horario_publicado) {
+      return materiasDisponibles.map(m => ({
+        asignacion_docente_id: m.asignacion_id,
+        materia_nombre: m.materia_nombre,
+      }));
+    }
+    return [];
+  }, [materiasResp, materiasDisponibles]);
+
+  const sinClases = Boolean(
+    materiasResp &&
+    (materiasResp.es_domingo || (materiasResp.tiene_horario_publicado && materiasResp.materias.length === 0))
+  );
+
+  const seleccionValidada = useMemo(
+    () => materiasSeleccionadas.filter(id => materiasDia.some(m => m.asignacion_docente_id === id)),
+    [materiasSeleccionadas, materiasDia]
+  );
+
+  const todasMarcadas =
+    !form.es_dia_completo &&
+    materiasDia.length > 0 &&
+    seleccionValidada.length === materiasDia.length;
+
+  const toggleMateria = (id: number) => {
+    setMateriasSeleccionadas(prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    );
+    if (errorMaterias) setErrorMaterias(null);
+  };
 
   const handleChange = (key: keyof FormState, value: any) => {
     setForm(prev => ({ ...prev, [key]: value }));
     if (errores[key]) setErrores(prev => ({ ...prev, [key]: '' }));
+    if (key === 'es_dia_completo') setErrorMaterias(null);
   };
 
   const validar = (): boolean => {
-    const e: Partial<FormState> = {};
+    const e: Partial<Record<keyof FormState, string>> = {};
     if (!form.fecha_ausencia) e.fecha_ausencia = 'Seleccioná la fecha de ausencia';
     if (!form.motivo) e.motivo = 'Seleccioná el motivo';
-    if (!form.es_dia_completo) {
-      if (!form.hora_inicio) e.hora_inicio = 'Indicá la hora de inicio';
-      if (!form.hora_fin) e.hora_fin = 'Indicá la hora de fin';
+    if (sinClases) {
+      setError('No hay clases programadas para la fecha elegida.');
+      setErrores(e);
+      return false;
+    }
+    if (!form.es_dia_completo && seleccionValidada.length === 0) {
+      setErrorMaterias('Seleccioná al menos una materia');
+      setErrores(e);
+      setError('Elegí al menos una materia o activá "Día completo"');
+      return false;
     }
     setErrores(e);
+    setErrorMaterias(null);
     if (Object.keys(e).length > 0) {
       setError('Completá los campos obligatorios para continuar');
       return false;
@@ -205,10 +311,14 @@ const SolicitarPermisoModal: React.FC<Props> = ({
 
   const resetForm = () => {
     setForm({
-      fecha_ausencia: '', motivo: '', descripcion: '',
-      es_dia_completo: true, hora_inicio: '', hora_fin: '',
-      asignacion_docente_id: '',
+      fecha_ausencia: getFechaInicialHabil(),
+      motivo: '',
+      descripcion: '',
+      es_dia_completo: true,
     });
+    setMateriasSeleccionadas([]);
+    setErrorMaterias(null);
+    setMateriasError(null);
     setArchivo(null);
     setArchivoPreview(null);
     setErrores({});
@@ -218,17 +328,36 @@ const SolicitarPermisoModal: React.FC<Props> = ({
   const handleSubmit = async () => {
     if (!hijo || !validar()) return;
 
+    const enviarDiaCompleto = form.es_dia_completo || todasMarcadas;
+    let hora_inicio: string | undefined;
+    let hora_fin: string | undefined;
+
+    if (!enviarDiaCompleto && seleccionValidada.length > 0) {
+      const elegidas = materiasDia.filter(m =>
+        seleccionValidada.includes(m.asignacion_docente_id)
+      );
+      const inicios = elegidas
+        .map(m => m.hora_inicio)
+        .filter((h): h is string => Boolean(h))
+        .sort();
+      const fines = elegidas
+        .map(m => m.hora_fin)
+        .filter((h): h is string => Boolean(h))
+        .sort();
+      if (inicios.length > 0) hora_inicio = inicios[0];
+      if (fines.length > 0) hora_fin = fines[fines.length - 1];
+    }
+
     const data: CrearPermisoHijoDTO = {
       estudiante_id: hijo.estudiante_id,
       fecha_ausencia: form.fecha_ausencia,
       motivo: form.motivo as any,
       descripcion: form.descripcion || undefined,
-      es_dia_completo: form.es_dia_completo,
-      hora_inicio: !form.es_dia_completo ? form.hora_inicio : undefined,
-      hora_fin: !form.es_dia_completo ? form.hora_fin : undefined,
-      asignacion_docente_id: form.asignacion_docente_id
-        ? parseInt(form.asignacion_docente_id)
-        : null,
+      es_dia_completo: enviarDiaCompleto,
+      hora_inicio,
+      hora_fin,
+      asignacion_docente_id: enviarDiaCompleto ? null : undefined,
+      asignacion_docente_ids: enviarDiaCompleto ? undefined : seleccionValidada,
     };
 
     try {
@@ -384,6 +513,47 @@ const SolicitarPermisoModal: React.FC<Props> = ({
                   sx={fieldSx}
                 />
 
+                {loadingMaterias && (
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 0.5 }}>
+                    <CircularProgress size={14} sx={{ color: brand }} />
+                    <Typography variant="caption" color="text.secondary">
+                      Consultando horario del día...
+                    </Typography>
+                  </Box>
+                )}
+
+                {!loadingMaterias && sinClases && (
+                  <Box
+                    sx={{
+                      p: 1.5, borderRadius: '12px', display: 'flex', alignItems: 'center', gap: 1,
+                      bgcolor: isDark ? alpha('#f59e0b', 0.12) : alpha('#f59e0b', 0.08),
+                      border: `1px solid ${alpha('#f59e0b', 0.4)}`,
+                      color: '#d97706',
+                    }}
+                  >
+                    <InfoOutlinedIcon sx={{ fontSize: 18, flexShrink: 0 }} />
+                    <Typography variant="caption" fontWeight={700}>
+                      {materiasResp?.mensaje || 'No hay clases programadas para este día según el horario escolar.'}
+                    </Typography>
+                  </Box>
+                )}
+
+                {!loadingMaterias && !sinClases && materiasResp && !materiasResp.tiene_horario_publicado && (
+                  <Box
+                    sx={{
+                      p: 1.25, borderRadius: '12px', display: 'flex', alignItems: 'center', gap: 1,
+                      bgcolor: isDark ? alpha('#3b82f6', 0.1) : alpha('#3b82f6', 0.06),
+                      border: `1px solid ${alpha('#3b82f6', 0.25)}`,
+                      color: isDark ? '#60a5fa' : '#2563eb',
+                    }}
+                  >
+                    <InfoOutlinedIcon sx={{ fontSize: 16, flexShrink: 0 }} />
+                    <Typography variant="caption" fontWeight={600}>
+                      Horario aún no publicado: se muestran todas las materias del curso.
+                    </Typography>
+                  </Box>
+                )}
+
                 {/* Motivo */}
                 <Box>
                   <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ mb: 1, display: 'block' }}>
@@ -447,61 +617,117 @@ const SolicitarPermisoModal: React.FC<Props> = ({
                         <Typography variant="caption" color="text.secondary">
                           {form.es_dia_completo
                             ? 'Ausencia en todas las materias del día'
-                            : 'Solo en un horario específico'}
+                            : 'Elegí a qué materias no asistirá'}
                         </Typography>
                       </Box>
                     }
                   />
                 </Box>
 
-                {/* Horario parcial */}
-                {!form.es_dia_completo && (
-                  <Box sx={{ display: 'flex', gap: 1.5 }}>
-                    <TextField
-                      label="Hora inicio"
-                      type="time"
-                      size="small"
-                      fullWidth
-                      value={form.hora_inicio}
-                      onChange={e => handleChange('hora_inicio', e.target.value)}
-                      error={!!errores.hora_inicio}
-                      helperText={errores.hora_inicio}
-                      InputLabelProps={{ shrink: true }}
-                      sx={fieldSx}
-                    />
-                    <TextField
-                      label="Hora fin"
-                      type="time"
-                      size="small"
-                      fullWidth
-                      value={form.hora_fin}
-                      onChange={e => handleChange('hora_fin', e.target.value)}
-                      error={!!errores.hora_fin}
-                      helperText={errores.hora_fin}
-                      InputLabelProps={{ shrink: true }}
-                      sx={fieldSx}
-                    />
+                {/* Preview de materias cubiertas en día completo */}
+                {form.es_dia_completo && materiasDia.length > 0 && (
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+                    {materiasDia.map(m => {
+                      const rango = formatearRangoMateria(m);
+                      return (
+                        <Chip
+                          key={m.asignacion_docente_id}
+                          size="small"
+                          label={rango ? `${m.materia_nombre} · ${rango}` : m.materia_nombre}
+                          sx={{
+                            fontSize: 11,
+                            fontWeight: 700,
+                            borderRadius: '10px',
+                            bgcolor: alpha(brand, isDark ? 0.14 : 0.1),
+                            color: brandSoft,
+                            border: `1px solid ${alpha(brand, 0.28)}`,
+                          }}
+                        />
+                      );
+                    })}
                   </Box>
                 )}
 
-                {/* Materia específica (opcional) */}
-                {materiasDisponibles.length > 0 && (
-                  <TextField
-                    select
-                    label="Materia afectada (opcional)"
-                    value={form.asignacion_docente_id}
-                    onChange={e => handleChange('asignacion_docente_id', e.target.value)}
-                    size="small"
-                    fullWidth
-                    sx={fieldSx}
-                  >
-                    <MenuItem value="">Todas las materias del día</MenuItem>
-                    {materiasDisponibles.map(m => (
-                      <MenuItem key={m.asignacion_id} value={m.asignacion_id.toString()}>
-                        {m.materia_nombre}
-                      </MenuItem>
-                    ))}
-                  </TextField>
+                {/* Selector por checkboxes cuando no es día completo */}
+                {!form.es_dia_completo && !sinClases && (
+                  <Box>
+                    <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ mb: 1, display: 'block' }}>
+                      ¿A qué materias no asistirá?
+                    </Typography>
+                    {materiasError ? (
+                      <Typography variant="caption" color="error">
+                        {materiasError}
+                      </Typography>
+                    ) : materiasDia.length === 0 && !loadingMaterias ? (
+                      <Typography variant="caption" color="text.secondary">
+                        No hay materias disponibles para elegir en esta fecha.
+                      </Typography>
+                    ) : (
+                      <Stack spacing={1}>
+                        {materiasDia.map(m => {
+                          const seleccionada = seleccionValidada.includes(m.asignacion_docente_id);
+                          const rango = formatearRangoMateria(m);
+                          const detalle = [rango, m.docente_nombre].filter(Boolean).join(' · ');
+                          return (
+                            <Box
+                              key={m.asignacion_docente_id}
+                              onClick={() => toggleMateria(m.asignacion_docente_id)}
+                              sx={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 1,
+                                p: 1,
+                                px: 1.5,
+                                borderRadius: '12px',
+                                cursor: 'pointer',
+                                transition: 'all 0.15s',
+                                bgcolor: seleccionada ? alpha(brand, isDark ? 0.14 : 0.08) : bgFieldAlt,
+                                border: `1.5px solid ${seleccionada ? brand : borderField}`,
+                                '&:hover': {
+                                  borderColor: alpha(brand, 0.6),
+                                },
+                              }}
+                            >
+                              <Checkbox
+                                checked={seleccionada}
+                                size="small"
+                                sx={{
+                                  p: 0.25,
+                                  color: 'text.secondary',
+                                  '&.Mui-checked': { color: brand },
+                                }}
+                              />
+                              <Box sx={{ minWidth: 0, flex: 1 }}>
+                                <Typography
+                                  variant="body2"
+                                  fontWeight={700}
+                                  noWrap
+                                  sx={{ color: seleccionada ? brand : 'text.primary' }}
+                                >
+                                  {m.materia_nombre}
+                                </Typography>
+                                {detalle && (
+                                  <Typography variant="caption" color="text.secondary" noWrap>
+                                    {detalle}
+                                  </Typography>
+                                )}
+                              </Box>
+                            </Box>
+                          );
+                        })}
+                        {todasMarcadas && (
+                          <Typography variant="caption" fontWeight={700} sx={{ color: brand, pt: 0.25 }}>
+                            Marcaste todas las materias — se enviará como permiso de día completo.
+                          </Typography>
+                        )}
+                      </Stack>
+                    )}
+                    {errorMaterias && (
+                      <Typography variant="caption" color="error" sx={{ mt: 0.75, display: 'block' }}>
+                        {errorMaterias}
+                      </Typography>
+                    )}
+                  </Box>
                 )}
               </Stack>
             </Box>
@@ -528,8 +754,8 @@ const SolicitarPermisoModal: React.FC<Props> = ({
                         weekday: 'long', day: 'numeric', month: 'long',
                       })}
                       {' · '}{motivoSeleccionado.label}
-                      {!form.es_dia_completo && form.hora_inicio && form.hora_fin && (
-                        <> · {form.hora_inicio} – {form.hora_fin}</>
+                      {!form.es_dia_completo && !todasMarcadas && seleccionValidada.length > 0 && (
+                        <> · {seleccionValidada.length} materia{seleccionValidada.length > 1 ? 's' : ''}</>
                       )}
                     </Typography>
                   </Box>
@@ -665,7 +891,7 @@ const SolicitarPermisoModal: React.FC<Props> = ({
           <Button
             onClick={handleSubmit}
             variant="contained"
-            disabled={isSubmitting}
+            disabled={isSubmitting || sinClases}
             startIcon={isSubmitting ? <CircularProgress size={16} color="inherit" /> : <SendRoundedIcon />}
             sx={{
               borderRadius: '10px', px: 3, fontWeight: 700, textTransform: 'none',
@@ -675,7 +901,11 @@ const SolicitarPermisoModal: React.FC<Props> = ({
               '&.Mui-disabled': { opacity: 0.5, background: brand, color: isDark ? '#000' : '#fff' },
             }}
           >
-            {isSubmitting ? 'Enviando...' : 'Enviar solicitud'}
+            {isSubmitting
+              ? 'Enviando...'
+              : (!form.es_dia_completo && !todasMarcadas && seleccionValidada.length > 1)
+                ? `Enviar solicitud (${seleccionValidada.length} materias)`
+                : 'Enviar solicitud'}
           </Button>
         </Box>
       )}

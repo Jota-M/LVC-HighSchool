@@ -11,6 +11,7 @@ import {
   CrearPermisoHijoDTO,
   FiltrosHistorialAsistencia,
   FiltrosPermisosHijo,
+  MateriasDiaResponse,
 } from '@/types/padreAsistenciaTypes';
 import { Paginacion } from '@/types/asistenciaTypes';
 
@@ -198,6 +199,20 @@ export const getDetallePermiso = async (
 };
 
 /**
+ * GET /padre/hijos/:estudiante_id/materias-dia?fecha=YYYY-MM-DD
+ * Materias programadas del hijo en una fecha según su horario publicado.
+ */
+export const getMateriasDiaDelHijo = async (
+  estudianteId: number,
+  fecha: string
+): Promise<MateriasDiaResponse> => {
+  const response = await api.get(`/padre/hijos/${estudianteId}/materias-dia`, {
+    params: { fecha },
+  });
+  return response.data.data;
+};
+
+/**
  * POST /api/permisos
  * Ruta real: asistenciaRoutes.js → POST /permisos → SolicitudPermisoController.crear
  * Requiere permiso: solicitud_permiso.crear
@@ -214,7 +229,7 @@ export const crearPermiso = async (
     formData.append('archivo', archivo);
     Object.entries(data).forEach(([key, value]) => {
       if (value !== null && value !== undefined) {
-        formData.append(key, value.toString());
+        formData.append(key, Array.isArray(value) ? JSON.stringify(value) : value.toString());
       }
     });
     const response = await api.post('/asistencia/permisos', formData, {

@@ -104,6 +104,15 @@ export interface EstudianteDia {
   hora_marcacion?: string;
   observaciones?: string;
   solicitud_permiso_id?: number | null;
+  justificacion?: string | null;
+  tiene_permiso_aprobado?: boolean;
+  permiso_id?: number | null;
+  permiso_codigo?: string | null;
+  permiso_motivo?: MotivoPermiso | null;
+  permiso_es_dia_completo?: boolean;
+  permiso_hora_inicio?: string | null;
+  permiso_hora_fin?: string | null;
+  permiso_descripcion?: string | null;
   matricula_id: number;
   estudiante_id: number;
   estudiante_codigo: string;

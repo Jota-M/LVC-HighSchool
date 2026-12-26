@@ -121,6 +121,27 @@ export interface HistorialPermisoItem {
   created_at: string;
 }
 
+export interface MateriaDiaHijo {
+  asignacion_docente_id: number;
+  materia_nombre: string;
+  materia_color?: string | null;
+  hora_inicio?: string | null;
+  hora_fin?: string | null;
+  horarios_texto?: string | null;
+  aula?: string | null;
+  docente_nombre?: string | null;
+}
+
+export interface MateriasDiaResponse {
+  fecha: string;
+  dia_semana: number;
+  dia_semana_nombre: string;
+  tiene_horario_publicado: boolean;
+  es_domingo: boolean;
+  mensaje?: string | null;
+  materias: MateriaDiaHijo[];
+}
+
 // =============================================
 // DTOs
 // =============================================
@@ -129,6 +150,7 @@ export interface CrearPermisoHijoDTO {
   estudiante_id: number;
   padre_familia_id?: number;
   asignacion_docente_id?: number | null;
+  asignacion_docente_ids?: number[];
   fecha_ausencia: string;
   es_dia_completo: boolean;
   hora_inicio?: string;

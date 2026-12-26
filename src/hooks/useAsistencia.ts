@@ -261,15 +261,16 @@ export const useListaDia = () => {
         aula_dia: res.data.aula_dia,
       });
 
-      // Pre-poblar con los estados ya guardados
+      // Pre-poblar con los estados ya guardados y permisos aprobados
       const preloaded: Record<number, RegistroMasivoItem> = {};
       res.data.lista.forEach(est => {
-        if (est.estado && est.matricula_id) {
+        if ((est.estado || est.tiene_permiso_aprobado) && est.matricula_id) {
           preloaded[est.matricula_id] = {
-            matricula_id:        est.matricula_id,
-            estado:              est.estado,
-            solicitud_permiso_id: est.solicitud_permiso_id ?? undefined,
-            observaciones:       est.observaciones ?? undefined,
+            matricula_id:         est.matricula_id,
+            estado:               est.estado ?? 'justificado',
+            solicitud_permiso_id: est.solicitud_permiso_id ?? est.permiso_id ?? undefined,
+            justificacion:        est.justificacion ?? undefined,
+            observaciones:        est.observaciones ?? undefined,
           };
         }
       });
@@ -286,21 +287,61 @@ export const useListaDia = () => {
     matricula_id: number,
     item: Partial<RegistroMasivoItem>
   ) => {
-    setMarcaciones(prev => ({
-      ...prev,
-      [matricula_id]: {
-        ...(prev[matricula_id] ?? { matricula_id }),
-        ...item,
-      } as RegistroMasivoItem,
-    }));
-  }, []);
+    setMarcaciones(prev => {
+      if ('estado' in item && !item.estado) {
+        const next = { ...prev };
+        delete next[matricula_id];
+        return next;
+      }
+      const previo = prev[matricula_id];
+      const est = lista.find(e => e.matricula_id === matricula_id);
+      const nextEstado = (item.estado ?? previo?.estado) as RegistroMasivoItem['estado'] | undefined;
+      const esJustificado = nextEstado === 'justificado';
+      return {
+        ...prev,
+        [matricula_id]: {
+          ...(previo ?? { matricula_id }),
+          ...item,
+          matricula_id,
+          estado: nextEstado!,
+          solicitud_permiso_id: esJustificado
+            ? (item.solicitud_permiso_id ?? previo?.solicitud_permiso_id ?? est?.solicitud_permiso_id ?? est?.permiso_id ?? undefined)
+            : undefined,
+          justificacion: esJustificado
+            ? (item.justificacion ?? previo?.justificacion ?? est?.justificacion ?? undefined)
+            : undefined,
+        } as RegistroMasivoItem,
+      };
+    });
+  }, [lista]);
 
   const marcarTodos = useCallback((estado: RegistroMasivoItem['estado']) => {
-    const todas: Record<number, RegistroMasivoItem> = {};
-    lista.forEach(est => {
-      todas[est.matricula_id] = { matricula_id: est.matricula_id, estado };
+    setMarcaciones(prev => {
+      const todas: Record<number, RegistroMasivoItem> = {};
+      lista.forEach(est => {
+        const previo = prev[est.matricula_id];
+        const protegidoPorPermiso = Boolean(
+          est.tiene_permiso_aprobado ||
+          (previo?.estado === 'justificado' && previo?.solicitud_permiso_id)
+        );
+        if (protegidoPorPermiso) {
+          todas[est.matricula_id] = {
+            matricula_id:         est.matricula_id,
+            estado:               'justificado',
+            solicitud_permiso_id: previo?.solicitud_permiso_id ?? est.solicitud_permiso_id ?? est.permiso_id ?? undefined,
+            justificacion:        previo?.justificacion ?? est.justificacion ?? undefined,
+            observaciones:        previo?.observaciones ?? est.observaciones ?? undefined,
+          };
+        } else {
+          todas[est.matricula_id] = {
+            matricula_id:  est.matricula_id,
+            estado,
+            observaciones: previo?.observaciones,
+          };
+        }
+      });
+      return todas;
     });
-    setMarcaciones(todas);
   }, [lista]);
 
   const guardarMasivo = useCallback(async (

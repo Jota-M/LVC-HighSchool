@@ -35,6 +35,7 @@ import PeopleAltRoundedIcon from '@mui/icons-material/PeopleAltRounded';
 import AutoGraphRoundedIcon from '@mui/icons-material/AutoGraphRounded';
 
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   useMisAsignaciones,
   useListaDia,
@@ -186,6 +187,36 @@ const FilaEstudianteLista: React.FC<{
             <Typography variant="caption" color="text.disabled" sx={{ fontSize: 11 }}>
               {est.estudiante_codigo}
             </Typography>
+            {(est.tiene_permiso_aprobado || est.solicitud_permiso_id) && (() => {
+              const motivoObj = MOTIVOS_PERMISO.find(m => m.value === est.permiso_motivo);
+              const horarioTxt = est.permiso_es_dia_completo === false && est.permiso_hora_inicio && est.permiso_hora_fin
+                ? `${est.permiso_hora_inicio.slice(0, 5)}–${est.permiso_hora_fin.slice(0, 5)}`
+                : 'Día completo';
+              const label = [
+                'Con permiso',
+                motivoObj ? `${motivoObj.icon} ${motivoObj.label}` : null,
+                horarioTxt,
+                est.permiso_codigo || null,
+              ].filter(Boolean).join(' · ');
+              return (
+                <Box sx={{ mt: 0.5 }}>
+                  <Chip
+                    icon={<VerifiedRoundedIcon sx={{ fontSize: '13px !important', color: '#2563eb !important' }} />}
+                    label={label}
+                    size="small"
+                    sx={{
+                      height: 20,
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      bgcolor: alpha('#2563eb', isDark ? 0.16 : 0.1),
+                      color: isDark ? '#60a5fa' : '#2563eb',
+                      border: `1px solid ${alpha('#2563eb', 0.3)}`,
+                      maxWidth: '100%',
+                    }}
+                  />
+                </Box>
+              );
+            })()}
           </Box>
 
           {/* Observación toggle — se mueve acá arriba en mobile */}
@@ -235,8 +266,9 @@ const FilaEstudianteLista: React.FC<{
 const SeccionLista: React.FC<{
   asignacionId: number;
   fecha: string;
+  triggerRecarga?: number;
   onGuardadoExito: () => void;
-}> = ({ asignacionId, fecha, onGuardadoExito }) => {
+}> = ({ asignacionId, fecha, triggerRecarga = 0, onGuardadoExito }) => {
   const { isDark, gold, gradBg } = usePalette();
   const {
     lista, marcaciones, horarioInfo, isLoading, isSaving, porcentajeCompletado,
@@ -247,7 +279,7 @@ const SeccionLista: React.FC<{
 
   useEffect(() => {
     cargarLista(asignacionId, fecha);
-  }, [asignacionId, fecha]);
+  }, [asignacionId, fecha, triggerRecarga]);
 
   const listaFiltrada = busqueda.trim()
     ? lista.filter(e =>
@@ -1060,7 +1092,10 @@ const SeccionResumen: React.FC<{
 // SECCIÓN: PERMISOS
 // ═══════════════════════════════════════════════════════
 
-const SeccionPermisos: React.FC<{ asignacionId: number }> = ({ asignacionId }) => {
+const SeccionPermisos: React.FC<{
+  asignacionId: number;
+  onPermisoAprobado?: () => void;
+}> = ({ asignacionId, onPermisoAprobado }) => {
   const { isDark, gold, gradBg } = usePalette();
   const {
     solicitudes, isLoading, isSubmitting, cambiarEstado,
@@ -1072,7 +1107,8 @@ const SeccionPermisos: React.FC<{ asignacionId: number }> = ({ asignacionId }) =
   const [expandidos, setExpandidos] = useState<Set<number>>(new Set());
 
   const handleAprobar = async (id: number) => {
-    await cambiarEstado(id, { estado: 'aprobada' });
+    const ok = await cambiarEstado(id, { estado: 'aprobada' });
+    if (ok) onPermisoAprobado?.();
   };
 
   const handleRechazar = async () => {
@@ -1162,11 +1198,26 @@ const SeccionPermisos: React.FC<{ asignacionId: number }> = ({ asignacionId }) =
                       height: 22, fontSize: 11, fontWeight: 600,
                       bgcolor: isDark ? alpha('#fff', 0.07) : alpha('#000', 0.04),
                     }} />
+                    <Chip
+                      label={s.asignacion_docente_id == null ? 'Día completo' : (s.materia_nombre || 'Materia puntual')}
+                      size="small"
+                      sx={{
+                        height: 22, fontSize: 11, fontWeight: 700,
+                        bgcolor: isDark ? alpha('#3b82f6', 0.14) : alpha('#3b82f6', 0.08),
+                        color: isDark ? '#60a5fa' : '#2563eb',
+                      }}
+                    />
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.4 }}>
                       <CalendarMonthIcon sx={{ fontSize: 13, color: 'text.disabled' }} />
                       <Typography variant="caption" color="text.secondary" fontWeight={600}>{fecha}</Typography>
                     </Box>
                   </Box>
+                  {(s.padre_nombres || s.padre_apellidos) && (
+                    <Typography variant="caption" color="text.disabled" sx={{ display: 'block', mt: 0.4 }}>
+                      Tutor: {[s.padre_nombres, s.padre_apellidos].filter(Boolean).join(' ')}
+                      {s.padre_telefono ? ` · ${s.padre_telefono}` : ''}
+                    </Typography>
+                  )}
                 </Box>
                 <IconButton size="small" onClick={() => toggleExpand(s.id)} sx={{ color: 'text.disabled' }}>
                   {expandido ? <ExpandLessIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />}
@@ -1317,6 +1368,7 @@ export default function DocenteAsistenciaDetailPage() {
   const router = useRouter();
   const params = useParams();
   const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
 
   const asignacionId = Number(params.id);
   const fecha = searchParams.get('fecha') ?? (() => {
@@ -1331,6 +1383,7 @@ export default function DocenteAsistenciaDetailPage() {
   const initialTab = searchTab === 'resumen' ? 1 : searchTab === 'permisos' ? 2 : 0;
   const [tab, setTab] = useState(initialTab);
   const [triggerResumen, setTriggerResumen] = useState(0);
+  const [triggerLista, setTriggerLista] = useState(0);
 
   useEffect(() => {
     if (!loadingAsig && asignaciones.length > 0 && !asignacion) {
@@ -1429,8 +1482,10 @@ export default function DocenteAsistenciaDetailPage() {
               <SeccionLista
                 asignacionId={asignacionId}
                 fecha={fecha}
+                triggerRecarga={triggerLista}
                 onGuardadoExito={() => {
                   setTriggerResumen(n => n + 1);
+                  queryClient.invalidateQueries({ queryKey: ['docente-mis-asignaciones'] });
                   setTab(1);
                 }}
               />
@@ -1439,7 +1494,14 @@ export default function DocenteAsistenciaDetailPage() {
               <SeccionResumen asignacionId={asignacionId} triggerRecarga={triggerResumen} />
             )}
             {tab === 2 && (
-              <SeccionPermisos asignacionId={asignacionId} />
+              <SeccionPermisos
+                asignacionId={asignacionId}
+                onPermisoAprobado={() => {
+                  setTriggerLista(n => n + 1);
+                  setTriggerResumen(n => n + 1);
+                  queryClient.invalidateQueries({ queryKey: ['docente-mis-asignaciones'] });
+                }}
+              />
             )}
           </Box>
         </Fade>
