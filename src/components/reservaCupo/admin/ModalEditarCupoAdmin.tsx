@@ -484,12 +484,15 @@ export const ModalEditarCupoAdmin: React.FC<ModalEditarCupoAdminProps> = ({
                     >
                       <MenuItem value="confirmada">✅ Cupo Confirmado</MenuItem>
                       {esHermano ? (
-                        <MenuItem value="en_espera">⏳ Lista de Espera</MenuItem>
+                        [
+                          <MenuItem key="en_espera" value="en_espera">⏳ Lista de Espera</MenuItem>,
+                          <MenuItem key="anulada" value="anulada">🚫 Anulada (Cupo Liberado)</MenuItem>,
+                        ]
                       ) : (
-                        <>
-                          <MenuItem value="no_continua">❌ No Continúa</MenuItem>
-                          <MenuItem value="anulada">🚫 Anulada</MenuItem>
-                        </>
+                        [
+                          <MenuItem key="no_continua" value="no_continua">❌ No Continúa</MenuItem>,
+                          <MenuItem key="anulada" value="anulada">🚫 Anulada</MenuItem>,
+                        ]
                       )}
                     </Select>
                   </FormControl>

@@ -66,6 +66,8 @@ import {
   HowToRegRounded as HowToRegIcon,
   BookmarkAddedRounded as BookmarkAddedIcon,
   EditOutlined as EditIcon,
+  EventBusyRounded as EventBusyIcon,
+  RestartAltRounded as RestartAltIcon,
 } from '@mui/icons-material';
 import { ReservaCupoHermanoData } from '@/types/reservaCupoTypes';
 import { BtnDescarga, getInitials, usePalette } from './common';
@@ -89,6 +91,8 @@ interface ModalCronogramaEntrevistasProps {
   onDescargarPDF?: (codigo: string) => void;
   promoviendoHermanoId?: number | null;
   onEditarHermano?: (hermano: ReservaCupoHermanoData) => void;
+  onAnularHermano?: (hermano: ReservaCupoHermanoData) => void;
+  onReactivarHermano?: (hermano: ReservaCupoHermanoData) => void;
 }
 
 interface GrupoDiaEntrevistas {
@@ -112,6 +116,8 @@ export const ModalCronogramaEntrevistas: React.FC<ModalCronogramaEntrevistasProp
   onDescargarPDF,
   promoviendoHermanoId = null,
   onEditarHermano,
+  onAnularHermano,
+  onReactivarHermano,
 }) => {
   const { theme, isDark, gold: accentColor } = usePalette();
 
@@ -779,6 +785,7 @@ export const ModalCronogramaEntrevistas: React.FC<ModalCronogramaEntrevistasProp
                     const esAprobada = h.estado_entrevista === 'aprobada' || h.estado_entrevista === 'realizada';
                     const esProgramada = h.estado_entrevista === 'programada';
                     const esNoAsistio = h.estado_entrevista === 'no_asistio';
+                    const esAnulada = h.estado === 'anulada' || h.estado === 'cancelada';
 
                     return (
                       <Grid key={h.id} size={{ xs: 12, md: 6 }}>
@@ -959,19 +966,33 @@ export const ModalCronogramaEntrevistas: React.FC<ModalCronogramaEntrevistasProp
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, flexWrap: 'wrap' }}>
                               <Chip
                                 size="small"
-                                label={h.estado === 'en_espera' ? `Lista Espera #${h.posicion_espera || 1}` : 'Cupo Confirmado'}
+                                label={
+                                  esAnulada
+                                    ? 'Cupo Liberado'
+                                    : h.estado === 'en_espera'
+                                      ? `Lista Espera #${h.posicion_espera || 1}`
+                                      : 'Cupo Confirmado'
+                                }
                                 sx={{
                                   height: 22,
                                   fontSize: '0.68rem',
                                   fontWeight: 800,
-                                  bgcolor: h.estado === 'en_espera' ? alpha('#f59e0b', 0.15) : alpha('#10b981', 0.15),
-                                  color: h.estado === 'en_espera' ? '#d97706' : '#059669',
-                                  border: `1px solid ${h.estado === 'en_espera' ? alpha('#f59e0b', 0.4) : alpha('#10b981', 0.4)}`,
+                                  bgcolor: esAnulada
+                                    ? alpha('#64748b', 0.16)
+                                    : h.estado === 'en_espera'
+                                      ? alpha('#f59e0b', 0.15)
+                                      : alpha('#10b981', 0.15),
+                                  color: esAnulada
+                                    ? isDark ? '#cbd5e1' : '#475569'
+                                    : h.estado === 'en_espera'
+                                      ? '#d97706'
+                                      : '#059669',
+                                  border: `1px solid ${esAnulada ? alpha('#64748b', 0.4) : h.estado === 'en_espera' ? alpha('#f59e0b', 0.4) : alpha('#10b981', 0.4)}`,
                                 }}
                               />
 
-                              {/* Si está en lista de espera -> Botón Promover Directo */}
-                              {h.estado === 'en_espera' && onPromoverHermano && (
+                              {/* Si está en lista de espera y activo -> Botón Promover Directo */}
+                              {!esAnulada && h.estado === 'en_espera' && onPromoverHermano && (
                                 <Tooltip title="Asignar y confirmar cupo titular para 2027">
                                   <Button
                                     size="small"
@@ -997,6 +1018,58 @@ export const ModalCronogramaEntrevistas: React.FC<ModalCronogramaEntrevistasProp
                                     }}
                                   >
                                     Promover Cupo
+                                  </Button>
+                                </Tooltip>
+                              )}
+
+                              {/* Si no está anulada -> Botón Liberar Cupo */}
+                              {!esAnulada && onAnularHermano && (
+                                <Tooltip title="Anula la reserva y libera el cupo conservando el historial">
+                                  <Button
+                                    size="small"
+                                    variant="outlined"
+                                    startIcon={<EventBusyIcon sx={{ fontSize: 15 }} />}
+                                    onClick={() => onAnularHermano(h)}
+                                    sx={{
+                                      borderRadius: '8px',
+                                      fontSize: '0.72rem',
+                                      fontWeight: 700,
+                                      textTransform: 'none',
+                                      py: 0.3,
+                                      px: 1,
+                                      borderColor: alpha('#f59e0b', 0.5),
+                                      color: isDark ? '#fbbf24' : '#b45309',
+                                      '&:hover': {
+                                        borderColor: '#d97706',
+                                        bgcolor: alpha('#f59e0b', 0.1),
+                                      },
+                                    }}
+                                  >
+                                    Liberar Cupo
+                                  </Button>
+                                </Tooltip>
+                              )}
+
+                              {/* Si está anulada -> Botón Reactivar Cupo */}
+                              {esAnulada && onReactivarHermano && (
+                                <Tooltip title="Reactivar esta reserva de hermano">
+                                  <Button
+                                    size="small"
+                                    variant="contained"
+                                    color="success"
+                                    startIcon={<RestartAltIcon sx={{ fontSize: 15 }} />}
+                                    onClick={() => onReactivarHermano(h)}
+                                    sx={{
+                                      borderRadius: '8px',
+                                      fontSize: '0.72rem',
+                                      fontWeight: 800,
+                                      textTransform: 'none',
+                                      py: 0.3,
+                                      px: 1,
+                                      background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                                    }}
+                                  >
+                                    Reactivar Cupo
                                   </Button>
                                 </Tooltip>
                               )}
@@ -1191,6 +1264,7 @@ export const ModalCronogramaEntrevistas: React.FC<ModalCronogramaEntrevistasProp
                   const esAprobada = h.estado_entrevista === 'aprobada' || h.estado_entrevista === 'realizada';
                   const esProgramada = h.estado_entrevista === 'programada';
                   const esNoAsistio = h.estado_entrevista === 'no_asistio';
+                  const esAnulada = h.estado === 'anulada' || h.estado === 'cancelada';
 
                   return (
                     <TableRow
@@ -1253,28 +1327,43 @@ export const ModalCronogramaEntrevistas: React.FC<ModalCronogramaEntrevistasProp
                         </Typography>
                       </TableCell>
                       <TableCell>
-                        <Chip
-                          size="small"
-                          label={
-                            esAprobada
-                              ? 'Aprobada'
-                              : esProgramada
-                              ? 'Programada'
-                              : esNoAsistio
-                              ? 'No Asistió'
-                              : 'Pendiente'
-                          }
-                          color={
-                            esAprobada
-                              ? 'success'
-                              : esProgramada
-                              ? 'primary'
-                              : esNoAsistio
-                              ? 'error'
-                              : 'warning'
-                          }
-                          sx={{ fontWeight: 800, fontSize: '0.72rem', height: 24 }}
-                        />
+                        <Stack spacing={0.5} alignItems="flex-start">
+                          <Chip
+                            size="small"
+                            label={
+                              esAprobada
+                                ? 'Aprobada'
+                                : esProgramada
+                                ? 'Programada'
+                                : esNoAsistio
+                                ? 'No Asistió'
+                                : 'Pendiente'
+                            }
+                            color={
+                              esAprobada
+                                ? 'success'
+                                : esProgramada
+                                ? 'primary'
+                                : esNoAsistio
+                                ? 'error'
+                                : 'warning'
+                            }
+                            sx={{ fontWeight: 800, fontSize: '0.72rem', height: 24 }}
+                          />
+                          {esAnulada && (
+                            <Chip
+                              size="small"
+                              label="Cupo Liberado"
+                              sx={{
+                                fontWeight: 800,
+                                fontSize: '0.64rem',
+                                height: 20,
+                                bgcolor: alpha('#64748b', 0.16),
+                                color: isDark ? '#cbd5e1' : '#475569',
+                              }}
+                            />
+                          )}
+                        </Stack>
                       </TableCell>
                       <TableCell align="center">
                         <Stack direction="row" spacing={0.5} justifyContent="center" alignItems="center">
@@ -1320,8 +1409,8 @@ export const ModalCronogramaEntrevistas: React.FC<ModalCronogramaEntrevistasProp
                             </Tooltip>
                           )}
 
-                          {/* Promover si está en lista de espera */}
-                          {h.estado === 'en_espera' && onPromoverHermano && (
+                          {/* Promover si está en lista de espera y activo */}
+                          {!esAnulada && h.estado === 'en_espera' && onPromoverHermano && (
                             <Tooltip title="Promover a cupo confirmado">
                               <span>
                                 <IconButton
@@ -1337,6 +1426,32 @@ export const ModalCronogramaEntrevistas: React.FC<ModalCronogramaEntrevistasProp
                                   )}
                                 </IconButton>
                               </span>
+                            </Tooltip>
+                          )}
+
+                          {/* Liberar Cupo si está activa */}
+                          {!esAnulada && onAnularHermano && (
+                            <Tooltip title="Liberar / Anular cupo (conserva el historial)">
+                              <IconButton
+                                size="small"
+                                onClick={() => onAnularHermano(h)}
+                                sx={{ p: 0.4, color: '#d97706' }}
+                              >
+                                <EventBusyIcon sx={{ fontSize: 18 }} />
+                              </IconButton>
+                            </Tooltip>
+                          )}
+
+                          {/* Reactivar Cupo si está anulada */}
+                          {esAnulada && onReactivarHermano && (
+                            <Tooltip title="Reactivar cupo">
+                              <IconButton
+                                size="small"
+                                onClick={() => onReactivarHermano(h)}
+                                sx={{ p: 0.4, color: '#10b981' }}
+                              >
+                                <RestartAltIcon sx={{ fontSize: 18 }} />
+                              </IconButton>
                             </Tooltip>
                           )}
 

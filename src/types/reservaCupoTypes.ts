@@ -149,7 +149,7 @@ export interface ReservaCupoHermanoData {
     tutor_ci: string;
     tutor_parentesco: string;
     tutor_telefono: string;
-    estado: 'confirmada' | 'en_espera' | 'anulada';
+    estado: 'confirmada' | 'en_espera' | 'solicitud_anulacion' | 'anulada' | 'cancelada';
     posicion_espera: number;
     motivo_reasignacion?: string | null;
     observaciones: string | null;

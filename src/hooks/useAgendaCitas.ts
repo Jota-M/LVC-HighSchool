@@ -65,6 +65,7 @@ export function useAgendaCitas(idActual?: string | number | null) {
         const hermanosList = hermanosData?.hermanos || (Array.isArray(hermanosData) ? hermanosData : []);
 
         for (const h of hermanosList) {
+          if (h.estado === 'anulada' || h.estado === 'cancelada') continue;
           if (h.fecha_entrevista || h.fecha_entrevista_iso) {
             const fechaDirecta = h.fecha_entrevista_iso || h.fecha_entrevista;
             const info = extraerInfoCitaDeTexto(null, fechaDirecta);

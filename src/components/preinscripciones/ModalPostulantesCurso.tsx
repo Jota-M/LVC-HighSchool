@@ -53,6 +53,9 @@ import {
   DeleteForeverRounded as DeleteIcon,
   Star as StarIcon,
   WarningAmber as WarningAmberIcon,
+  EventBusyRounded as EventBusyIcon,
+  RestartAltRounded as RestartAltIcon,
+  BlockRounded as BlockIcon,
 } from '@mui/icons-material';
 import { toast } from 'react-hot-toast';
 
@@ -63,6 +66,8 @@ import { ReservaCupoHermanoData } from '@/types/reservaCupoTypes';
 import { reservaCupoService } from '@/services/reservaCupoService';
 import preinscripcionService from '@/services/preinscripcionService';
 import { ModalEliminarHermanoAdmin } from '@/components/reservaCupo/admin/ModalEliminarHermanoAdmin';
+import { ModalAnularHermanoAdmin } from '@/components/reservaCupo/admin/ModalAnularHermanoAdmin';
+import { ModalReactivarHermanoAdmin } from '@/components/reservaCupo/admin/ModalReactivarHermanoAdmin';
 
 interface ModalPostulantesCursoProps {
   open: boolean;
@@ -103,6 +108,21 @@ export const ModalPostulantesCurso: React.FC<ModalPostulantesCursoProps> = ({
   const [modalEliminarHermanoOpen, setModalEliminarHermanoOpen] = useState(false);
   const [motivoEliminarHermano, setMotivoEliminarHermano] = useState('Registro duplicado por el tutor');
   const [isEliminandoHermano, setIsEliminandoHermano] = useState(false);
+
+  const [hermanoAAnular, setHermanoAAnular] = useState<ReservaCupoHermanoData | null>(null);
+  const [modalAnularHermanoOpen, setModalAnularHermanoOpen] = useState(false);
+  const [motivoAnularHermano, setMotivoAnularHermano] = useState('');
+  const [isAnulandoHermano, setIsAnulandoHermano] = useState(false);
+
+  const [hermanoAReactivar, setHermanoAReactivar] = useState<ReservaCupoHermanoData | null>(null);
+  const [modalReactivarHermanoOpen, setModalReactivarHermanoOpen] = useState(false);
+  const [motivoReactivarHermano, setMotivoReactivarHermano] = useState('');
+  const [isReactivandoHermano, setIsReactivandoHermano] = useState(false);
+
+  const hermanosActivosCount = useMemo(
+    () => hermanosCurso.filter((h) => h.estado === 'confirmada' || h.estado === 'en_espera').length,
+    [hermanosCurso]
+  );
 
   const [mandandoEsperaId, setMandandoEsperaId] = useState<number | null>(null);
 
@@ -154,6 +174,66 @@ export const ModalPostulantesCurso: React.FC<ModalPostulantesCursoProps> = ({
     setHermanoAEliminar(h);
     setMotivoEliminarHermano('Registro duplicado por el tutor');
     setModalEliminarHermanoOpen(true);
+  };
+
+  const handleAbrirAnularHermano = (h: ReservaCupoHermanoData) => {
+    setHermanoAAnular(h);
+    setMotivoAnularHermano(
+      h.estado_entrevista === 'no_asistio'
+        ? 'No asistió a la entrevista programada'
+        : ''
+    );
+    setModalAnularHermanoOpen(true);
+  };
+
+  const handleConfirmarAnularHermano = async () => {
+    if (!hermanoAAnular || !motivoAnularHermano.trim()) return;
+    setIsAnulandoHermano(true);
+    try {
+      const resp = await reservaCupoService.anularHermanoAdmin(
+        hermanoAAnular.id,
+        motivoAnularHermano.trim()
+      );
+      toast.success(resp.message || 'Cupo de hermano liberado exitosamente');
+      setModalAnularHermanoOpen(false);
+      setHermanoAAnular(null);
+      setMotivoAnularHermano('');
+      await cargarHermanosCurso();
+      onCupoUpdated?.();
+    } catch (err: any) {
+      console.error('Error al liberar cupo de hermano:', err);
+      toast.error(err?.response?.data?.message || err?.message || 'Error al liberar el cupo de hermano');
+    } finally {
+      setIsAnulandoHermano(false);
+    }
+  };
+
+  const handleAbrirReactivarHermano = (h: ReservaCupoHermanoData) => {
+    setHermanoAReactivar(h);
+    setMotivoReactivarHermano('');
+    setModalReactivarHermanoOpen(true);
+  };
+
+  const handleConfirmarReactivarHermano = async () => {
+    if (!hermanoAReactivar) return;
+    setIsReactivandoHermano(true);
+    try {
+      const resp = await reservaCupoService.reactivarHermanoAdmin(
+        hermanoAReactivar.id,
+        motivoReactivarHermano.trim() || undefined
+      );
+      toast.success(resp.message || 'Reserva de hermano reactivada exitosamente');
+      setModalReactivarHermanoOpen(false);
+      setHermanoAReactivar(null);
+      setMotivoReactivarHermano('');
+      await cargarHermanosCurso();
+      onCupoUpdated?.();
+    } catch (err: any) {
+      console.error('Error al reactivar cupo de hermano:', err);
+      toast.error(err?.response?.data?.message || err?.message || 'Error al reactivar el cupo de hermano');
+    } finally {
+      setIsReactivandoHermano(false);
+    }
   };
 
   const handleConfirmarEliminarHermano = async () => {
@@ -455,12 +535,12 @@ export const ModalPostulantesCurso: React.FC<ModalPostulantesCursoProps> = ({
               borderRadius: '8px',
             }}
           />
-          <Tooltip title="Clic para ver o eliminar registros duplicados de hermanos">
+          <Tooltip title="Clic para gestionar hermanos (liberar cupo o eliminar duplicados)">
             <Chip
               size="small"
               clickable
               onClick={() => setVistaHermanos(!vistaHermanos)}
-              label={`Prioridad Hermanos: ${hermanosCurso.length || hermanosConfirmados}`}
+              label={`Prioridad Hermanos: ${hermanosCurso.length > 0 ? hermanosActivosCount : hermanosConfirmados}`}
               icon={<StarIcon sx={{ fontSize: '13px !important', color: vistaHermanos ? '#fff !important' : '#e11d48 !important' }} />}
               sx={{
                 fontWeight: 800,
@@ -542,7 +622,7 @@ export const ModalPostulantesCurso: React.FC<ModalPostulantesCursoProps> = ({
               Postulantes Nuevos ({postulantes.length})
             </ToggleButton>
             <ToggleButton value="hermanos">
-              Prioridad Hermanos ({hermanosCurso.length || hermanosConfirmados})
+              Prioridad Hermanos ({hermanosCurso.length > 0 ? hermanosActivosCount : hermanosConfirmados})
             </ToggleButton>
           </ToggleButtonGroup>
 
@@ -550,7 +630,7 @@ export const ModalPostulantesCurso: React.FC<ModalPostulantesCursoProps> = ({
             <Chip
               size="small"
               icon={<StarIcon sx={{ fontSize: '13px !important' }} />}
-              label="Gestión de Hermanos: Eliminar un registro duplicado libera la vacante de inmediato"
+              label="Use 'Liberar Cupo' para conservar el historial o 'Eliminar' solo para duplicados"
               sx={{
                 bgcolor: alpha('#e11d48', 0.12),
                 color: '#e11d48',
@@ -595,7 +675,9 @@ export const ModalPostulantesCurso: React.FC<ModalPostulantesCursoProps> = ({
               <Grid container spacing={2}>
                 {hermanosCurso.map((h) => {
                   const esEspera = h.estado === 'en_espera';
+                  const esAnulada = h.estado === 'anulada' || h.estado === 'cancelada';
                   const nombreCompleto = `${h.nombres} ${h.apellido_paterno} ${h.apellido_materno || ''}`.trim();
+                  const colorEstado = esAnulada ? '#64748b' : esEspera ? '#f59e0b' : '#10b981';
                   return (
                     <Grid key={h.id} size={{ xs: 12, sm: 6, md: 4 }}>
                       <Fade in timeout={250}>
@@ -603,18 +685,19 @@ export const ModalPostulantesCurso: React.FC<ModalPostulantesCursoProps> = ({
                           sx={{
                             height: '100%',
                             borderRadius: '16px',
-                            border: `1.5px solid ${alpha(esEspera ? '#f59e0b' : '#10b981', 0.4)}`,
+                            border: `1.5px solid ${alpha(colorEstado, 0.4)}`,
                             background: isDark ? 'rgba(255, 255, 255, 0.035)' : '#ffffff',
                             position: 'relative',
                             display: 'flex',
                             flexDirection: 'column',
                             justifyContent: 'space-between',
                             p: 2,
+                            opacity: esAnulada ? 0.85 : 1,
                             transition: 'all 0.25s ease',
                             '&:hover': {
                               transform: 'translateY(-3px)',
-                              boxShadow: `0 8px 20px ${alpha(esEspera ? '#f59e0b' : '#10b981', 0.22)}`,
-                              borderColor: esEspera ? '#f59e0b' : '#10b981',
+                              boxShadow: `0 8px 20px ${alpha(colorEstado, 0.22)}`,
+                              borderColor: colorEstado,
                             },
                           }}
                         >
@@ -624,15 +707,23 @@ export const ModalPostulantesCurso: React.FC<ModalPostulantesCursoProps> = ({
                               <Box sx={{ display: 'flex', gap: 0.6, alignItems: 'center', flexWrap: 'wrap' }}>
                                 <Chip
                                   size="small"
-                                  icon={esEspera ? <WarningAmberIcon sx={{ fontSize: '12px !important' }} /> : <CheckCircleIcon sx={{ fontSize: '12px !important' }} />}
-                                  label={esEspera ? `Espera #${h.posicion_espera || 1}` : 'Cupo Confirmado'}
+                                  icon={
+                                    esAnulada ? (
+                                      <BlockIcon sx={{ fontSize: '12px !important' }} />
+                                    ) : esEspera ? (
+                                      <WarningAmberIcon sx={{ fontSize: '12px !important' }} />
+                                    ) : (
+                                      <CheckCircleIcon sx={{ fontSize: '12px !important' }} />
+                                    )
+                                  }
+                                  label={esAnulada ? 'Cupo Liberado' : esEspera ? `Espera #${h.posicion_espera || 1}` : 'Cupo Confirmado'}
                                   sx={{
                                     height: 20,
                                     fontSize: '0.64rem',
                                     fontWeight: 800,
-                                    bgcolor: esEspera ? alpha('#f59e0b', 0.15) : alpha('#10b981', 0.15),
-                                    color: esEspera ? '#d97706' : '#10b981',
-                                    border: `1px solid ${alpha(esEspera ? '#f59e0b' : '#10b981', 0.3)}`,
+                                    bgcolor: alpha(colorEstado, 0.15),
+                                    color: esAnulada ? (isDark ? '#cbd5e1' : '#475569') : esEspera ? '#d97706' : '#10b981',
+                                    border: `1px solid ${alpha(colorEstado, 0.3)}`,
                                   }}
                                 />
                                 <Chip
@@ -689,17 +780,25 @@ export const ModalPostulantesCurso: React.FC<ModalPostulantesCursoProps> = ({
                                 sx={{
                                   width: 44,
                                   height: 44,
-                                  bgcolor: alpha(esEspera ? '#f59e0b' : '#10b981', 0.15),
-                                  color: esEspera ? '#d97706' : '#10b981',
+                                  bgcolor: alpha(colorEstado, 0.15),
+                                  color: esAnulada ? (isDark ? '#cbd5e1' : '#475569') : esEspera ? '#d97706' : '#10b981',
                                   fontWeight: 800,
                                   fontSize: '0.9rem',
-                                  border: `1.5px solid ${alpha(esEspera ? '#f59e0b' : '#10b981', 0.4)}`,
+                                  border: `1.5px solid ${alpha(colorEstado, 0.4)}`,
                                 }}
                               >
                                 {getInitials(h.nombres, h.apellido_paterno)}
                               </Avatar>
                               <Box sx={{ overflow: 'hidden' }}>
-                                <Typography variant="subtitle2" fontWeight={800} noWrap sx={{ color: 'text.primary' }}>
+                                <Typography
+                                  variant="subtitle2"
+                                  fontWeight={800}
+                                  noWrap
+                                  sx={{
+                                    color: 'text.primary',
+                                    textDecoration: esAnulada ? 'line-through' : 'none',
+                                  }}
+                                >
                                   {nombreCompleto}
                                 </Typography>
                                 <Typography variant="caption" color="text.secondary" display="block">
@@ -721,45 +820,88 @@ export const ModalPostulantesCurso: React.FC<ModalPostulantesCursoProps> = ({
                             </Stack>
                           </Box>
 
-                          {/* Botones de acción: WhatsApp y ELIMINAR CUPO */}
-                          <Box sx={{ display: 'flex', gap: 1, pt: 1, borderTop: `1px solid ${borderField}` }}>
-                            <Button
-                              size="small"
-                              variant="outlined"
-                              color="success"
-                              startIcon={<WhatsAppIcon sx={{ fontSize: '15px !important' }} />}
-                              onClick={() => handleWhatsApp(h.tutor_telefono, nombreCompleto)}
-                              sx={{
-                                flex: 1,
-                                borderRadius: '9px',
-                                textTransform: 'none',
-                                fontWeight: 700,
-                                fontSize: '0.72rem',
-                                py: 0.5,
-                              }}
-                            >
-                              WhatsApp
-                            </Button>
+                          {/* Botones de acción: WhatsApp, Liberar/Reactivar Cupo y Eliminar (duplicados) */}
+                          <Box sx={{ display: 'flex', gap: 0.8, pt: 1, borderTop: `1px solid ${borderField}`, alignItems: 'center' }}>
+                            <Tooltip title="Contactar por WhatsApp">
+                              <IconButton
+                                size="small"
+                                color="success"
+                                onClick={() => handleWhatsApp(h.tutor_telefono, nombreCompleto)}
+                                sx={{
+                                  border: `1px solid ${alpha('#10b981', 0.4)}`,
+                                  borderRadius: '9px',
+                                  p: 0.65,
+                                }}
+                              >
+                                <WhatsAppIcon sx={{ fontSize: 16 }} />
+                              </IconButton>
+                            </Tooltip>
 
-                            <Button
-                              size="small"
-                              variant="contained"
-                              color="error"
-                              startIcon={<DeleteIcon sx={{ fontSize: '15px !important' }} />}
-                              onClick={() => handleAbrirEliminarHermano(h)}
-                              sx={{
-                                flex: 1.3,
-                                borderRadius: '9px',
-                                textTransform: 'none',
-                                fontWeight: 800,
-                                fontSize: '0.72rem',
-                                py: 0.5,
-                                background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',
-                                boxShadow: '0 2px 8px rgba(239, 68, 68, 0.3)',
-                              }}
-                            >
-                              Eliminar Cupo
-                            </Button>
+                            {esAnulada ? (
+                              <Button
+                                size="small"
+                                variant="contained"
+                                color="success"
+                                startIcon={<RestartAltIcon sx={{ fontSize: '15px !important' }} />}
+                                onClick={() => handleAbrirReactivarHermano(h)}
+                                sx={{
+                                  flex: 1,
+                                  borderRadius: '9px',
+                                  textTransform: 'none',
+                                  fontWeight: 800,
+                                  fontSize: '0.72rem',
+                                  py: 0.55,
+                                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                                  boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)',
+                                }}
+                              >
+                                Reactivar Cupo
+                              </Button>
+                            ) : (
+                              <Tooltip title="Anula la reserva y libera el cupo conservando el historial">
+                                <Button
+                                  size="small"
+                                  variant="contained"
+                                  startIcon={<EventBusyIcon sx={{ fontSize: '15px !important' }} />}
+                                  onClick={() => handleAbrirAnularHermano(h)}
+                                  sx={{
+                                    flex: 1,
+                                    borderRadius: '9px',
+                                    textTransform: 'none',
+                                    fontWeight: 800,
+                                    fontSize: '0.72rem',
+                                    py: 0.55,
+                                    color: '#ffffff',
+                                    background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                                    boxShadow: '0 2px 8px rgba(245, 158, 11, 0.3)',
+                                    '&:hover': {
+                                      background: 'linear-gradient(135deg, #d97706 0%, #b45309 100%)',
+                                    },
+                                  }}
+                                >
+                                  Liberar Cupo
+                                </Button>
+                              </Tooltip>
+                            )}
+
+                            <Tooltip title="Eliminar registro permanentemente (solo duplicados)">
+                              <IconButton
+                                size="small"
+                                onClick={() => handleAbrirEliminarHermano(h)}
+                                sx={{
+                                  border: `1px solid ${alpha('#ef4444', 0.35)}`,
+                                  color: '#ef4444',
+                                  borderRadius: '9px',
+                                  p: 0.65,
+                                  '&:hover': {
+                                    bgcolor: alpha('#ef4444', 0.1),
+                                    borderColor: '#ef4444',
+                                  },
+                                }}
+                              >
+                                <DeleteIcon sx={{ fontSize: 16 }} />
+                              </IconButton>
+                            </Tooltip>
                           </Box>
                         </Card>
                       </Fade>
@@ -1417,7 +1559,7 @@ export const ModalPostulantesCurso: React.FC<ModalPostulantesCursoProps> = ({
       >
         <Typography variant="caption" color="text.secondary" sx={{ mr: 'auto', fontWeight: 600 }}>
           {vistaHermanos
-            ? `Mostrando ${hermanosCurso.length} hermanos con prioridad registrados para este curso`
+            ? `Mostrando ${hermanosCurso.length} hermanos registrados (${hermanosActivosCount} activos)`
             : `Mostrando ${postulantesFiltrados.length} de ${postulantes.length} postulantes preinscritos`}
         </Typography>
         <Button
@@ -1439,6 +1581,38 @@ export const ModalPostulantesCurso: React.FC<ModalPostulantesCursoProps> = ({
           Cerrar
         </Button>
       </DialogActions>
+
+      {/* MODAL PARA LIBERAR / ANULAR CUPO DE HERMANO */}
+      <ModalAnularHermanoAdmin
+        open={modalAnularHermanoOpen}
+        hermano={hermanoAAnular}
+        motivo={motivoAnularHermano}
+        isProcesando={isAnulandoHermano}
+        onClose={() => {
+          if (!isAnulandoHermano) {
+            setModalAnularHermanoOpen(false);
+            setHermanoAAnular(null);
+          }
+        }}
+        onMotivoChange={setMotivoAnularHermano}
+        onConfirmar={handleConfirmarAnularHermano}
+      />
+
+      {/* MODAL PARA REACTIVAR CUPO DE HERMANO */}
+      <ModalReactivarHermanoAdmin
+        open={modalReactivarHermanoOpen}
+        hermano={hermanoAReactivar}
+        motivo={motivoReactivarHermano}
+        isProcesando={isReactivandoHermano}
+        onClose={() => {
+          if (!isReactivandoHermano) {
+            setModalReactivarHermanoOpen(false);
+            setHermanoAReactivar(null);
+          }
+        }}
+        onMotivoChange={setMotivoReactivarHermano}
+        onConfirmar={handleConfirmarReactivarHermano}
+      />
 
       {/* MODAL PARA ELIMINAR CUPO DE HERMANO */}
       <ModalEliminarHermanoAdmin

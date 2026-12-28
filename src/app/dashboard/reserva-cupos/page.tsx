@@ -68,6 +68,8 @@ import { ModalAnulacionAdmin } from '@/components/reservaCupo/admin/ModalAnulaci
 import { ModalReactivacionAdmin } from '@/components/reservaCupo/admin/ModalReactivacionAdmin';
 import { ModalNominaAsegurados } from '@/components/reservaCupo/admin/ModalNominaAsegurados';
 import { ModalEliminarHermanoAdmin } from '@/components/reservaCupo/admin/ModalEliminarHermanoAdmin';
+import { ModalAnularHermanoAdmin } from '@/components/reservaCupo/admin/ModalAnularHermanoAdmin';
+import { ModalReactivarHermanoAdmin } from '@/components/reservaCupo/admin/ModalReactivarHermanoAdmin';
 import { ModalAgendarEntrevistaHermano } from '@/components/reservaCupo/admin/ModalAgendarEntrevistaHermano';
 import { ModalCampanaWhatsAppAdmin } from '@/components/reservaCupo/admin/ModalCampanaWhatsAppAdmin';
 import CuposAseguradosTab from '@/components/reservaCupo/admin/CuposAseguradosTab';
@@ -122,6 +124,14 @@ export default function ReservaCuposDashboardPage() {
   const [modalEliminarHermanoOpen, setModalEliminarHermanoOpen] = useState(false);
   const [motivoEliminarHermano, setMotivoEliminarHermano] = useState('Registro duplicado por el tutor');
   const [isEliminandoHermano, setIsEliminandoHermano] = useState(false);
+  const [hermanoSeleccionadoAnular, setHermanoSeleccionadoAnular] = useState<ReservaCupoHermanoData | null>(null);
+  const [modalAnularHermanoOpen, setModalAnularHermanoOpen] = useState(false);
+  const [motivoAnularHermano, setMotivoAnularHermano] = useState('');
+  const [isAnulandoHermano, setIsAnulandoHermano] = useState(false);
+  const [hermanoSeleccionadoReactivar, setHermanoSeleccionadoReactivar] = useState<ReservaCupoHermanoData | null>(null);
+  const [modalReactivarHermanoOpen, setModalReactivarHermanoOpen] = useState(false);
+  const [motivoReactivarHermano, setMotivoReactivarHermano] = useState('');
+  const [isReactivandoHermano, setIsReactivandoHermano] = useState(false);
 
   // Gestión de Entrevista para Hermanos (Tab 2)
   const [filtroEstadoEntrevistaHermano, setFiltroEstadoEntrevistaHermano] = useState('');
@@ -802,6 +812,76 @@ export default function ReservaCuposDashboardPage() {
     setModalEliminarHermanoOpen(true);
   };
 
+  const handleAbrirAnularHermano = (hermano: ReservaCupoHermanoData) => {
+    setHermanoSeleccionadoAnular(hermano);
+    setMotivoAnularHermano(
+      hermano.estado_entrevista === 'no_asistio'
+        ? 'No asistió a la entrevista programada'
+        : ''
+    );
+    setModalAnularHermanoOpen(true);
+  };
+
+  const handleConfirmarAnularHermano = async () => {
+    if (!hermanoSeleccionadoAnular || !motivoAnularHermano.trim()) return;
+    setIsAnulandoHermano(true);
+    try {
+      const resp = await reservaCupoService.anularHermanoAdmin(
+        hermanoSeleccionadoAnular.id,
+        motivoAnularHermano.trim()
+      );
+      const msg = resp.message || 'Cupo de hermano liberado exitosamente';
+      showSnackbar(msg, 'success');
+      toast.success(msg);
+      setModalAnularHermanoOpen(false);
+      setHermanoSeleccionadoAnular(null);
+      setMotivoAnularHermano('');
+      cargarHermanos();
+      cargarEstadisticas();
+      cargarBalanceAsegurados();
+    } catch (err: any) {
+      console.error('Error al anular/liberar cupo de hermano:', err);
+      const errorMsg = err?.response?.data?.message || err?.message || 'Error al liberar el cupo de hermano';
+      showSnackbar(errorMsg, 'error');
+      toast.error(errorMsg);
+    } finally {
+      setIsAnulandoHermano(false);
+    }
+  };
+
+  const handleAbrirReactivarHermano = (hermano: ReservaCupoHermanoData) => {
+    setHermanoSeleccionadoReactivar(hermano);
+    setMotivoReactivarHermano('');
+    setModalReactivarHermanoOpen(true);
+  };
+
+  const handleConfirmarReactivarHermano = async () => {
+    if (!hermanoSeleccionadoReactivar) return;
+    setIsReactivandoHermano(true);
+    try {
+      const resp = await reservaCupoService.reactivarHermanoAdmin(
+        hermanoSeleccionadoReactivar.id,
+        motivoReactivarHermano.trim() || undefined
+      );
+      const msg = resp.message || 'Reserva de hermano reactivada exitosamente';
+      showSnackbar(msg, 'success');
+      toast.success(msg);
+      setModalReactivarHermanoOpen(false);
+      setHermanoSeleccionadoReactivar(null);
+      setMotivoReactivarHermano('');
+      cargarHermanos();
+      cargarEstadisticas();
+      cargarBalanceAsegurados();
+    } catch (err: any) {
+      console.error('Error al reactivar cupo de hermano:', err);
+      const errorMsg = err?.response?.data?.message || err?.message || 'Error al reactivar el cupo de hermano';
+      showSnackbar(errorMsg, 'error');
+      toast.error(errorMsg);
+    } finally {
+      setIsReactivandoHermano(false);
+    }
+  };
+
   const handleConfirmarEliminarHermano = async () => {
     if (!hermanoSeleccionadoEliminar) return;
     setIsEliminandoHermano(true);
@@ -1372,6 +1452,8 @@ export default function ReservaCuposDashboardPage() {
                 promoviendoHermanoId={promoviendoHermanoId}
                 onPromoverHermano={handlePromoverHermano}
                 onDescargarPDF={handleDescargarPDFRecibo}
+                onAnularHermano={handleAbrirAnularHermano}
+                onReactivarHermano={handleAbrirReactivarHermano}
                 onEliminarHermano={handleAbrirEliminarHermano}
                 onAgendarEntrevista={handleAbrirAgendarEntrevista}
                 onEditarHermano={handleAbrirEditarHermano}
@@ -1442,6 +1524,38 @@ export default function ReservaCuposDashboardPage() {
           }}
           onMotivoChange={setMotivoAdmin}
           onConfirmar={handleConfirmarReactivacion}
+        />
+
+        {/* MODAL PARA LIBERAR / ANULAR CUPO DE HERMANO (CONSERVA HISTORIAL) */}
+        <ModalAnularHermanoAdmin
+          open={modalAnularHermanoOpen}
+          hermano={hermanoSeleccionadoAnular}
+          motivo={motivoAnularHermano}
+          isProcesando={isAnulandoHermano}
+          onClose={() => {
+            if (!isAnulandoHermano) {
+              setModalAnularHermanoOpen(false);
+              setHermanoSeleccionadoAnular(null);
+            }
+          }}
+          onMotivoChange={setMotivoAnularHermano}
+          onConfirmar={handleConfirmarAnularHermano}
+        />
+
+        {/* MODAL PARA REACTIVAR CUPO DE HERMANO */}
+        <ModalReactivarHermanoAdmin
+          open={modalReactivarHermanoOpen}
+          hermano={hermanoSeleccionadoReactivar}
+          motivo={motivoReactivarHermano}
+          isProcesando={isReactivandoHermano}
+          onClose={() => {
+            if (!isReactivandoHermano) {
+              setModalReactivarHermanoOpen(false);
+              setHermanoSeleccionadoReactivar(null);
+            }
+          }}
+          onMotivoChange={setMotivoReactivarHermano}
+          onConfirmar={handleConfirmarReactivarHermano}
         />
 
         {/* MODAL PARA ELIMINAR CUPO DE HERMANO (REGISTROS DUPLICADOS O BAJAS) */}
