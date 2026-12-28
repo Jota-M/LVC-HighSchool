@@ -1,9 +1,10 @@
 'use client';
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Box, Typography, Button, Fade, Snackbar, Alert, alpha, useTheme,
   Grid, Card, CardContent, Avatar, Chip, Stack, Collapse, Divider,
-  IconButton, Tooltip, Paper
+  IconButton, Tooltip, Paper, FormControl, InputLabel, Select, MenuItem,
+  LinearProgress
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
@@ -11,13 +12,27 @@ import FilterListIcon from '@mui/icons-material/FilterList';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
+import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 
 import { useParalelos } from '../../../hooks/useParalelos';
 import { useNiveles } from '../../../hooks/useNiveles';
+import { usePeriodos } from '../../../hooks/usePeriodos';
+import { PeriodoAcademico } from '../../../services/periodos';
 import { ParalelosStats } from '../../../components/paralelos/ParaleloStats';
 import { ParaleloCard } from '../../../components/paralelos/ParaleloCard';
 import { ParaleloFormDialog } from '../../../components/paralelos/ParaleloFormDialog';
 import { Paralelo, ParaleloFormData } from '../../../services/paralelos';
+
+function extraerAnioPeriodo(periodo?: PeriodoAcademico | null): number | undefined {
+  if (!periodo) return undefined;
+  const match = `${periodo.nombre || ''} ${periodo.codigo || ''}`.match(/\b(20\d{2})\b/);
+  if (match) return parseInt(match[1], 10);
+  if (periodo.fecha_inicio) {
+    const y = parseInt(String(periodo.fecha_inicio).slice(0, 4), 10);
+    if (!Number.isNaN(y)) return y;
+  }
+  return undefined;
+}
 
 // ─── Paleta dinámica ──────────────────────────────────────────────────────────
 function usePalette() {
@@ -34,6 +49,7 @@ const Paralelos: React.FC = () => {
   const { primary, secondary, gradient, textOnPrimary } = usePalette();
   const anioActual = new Date().getFullYear();
 
+  const [selectedPeriodoId, setSelectedPeriodoId] = useState<number | 'todos' | ''>('');
   const [selectedNivel, setSelectedNivel] = useState<number | null>(null);
   const [expandedGrado, setExpandedGrado] = useState<number | null>(null);
   const [openDialog, setOpenDialog] = useState(false);
@@ -42,9 +58,31 @@ const Paralelos: React.FC = () => {
     open: false, message: '', severity: 'success' as 'success' | 'error' | 'info'
   });
 
+  const { periodos, periodoActivo, loading: loadingPeriodos } = usePeriodos({ limit: 50 });
+
+  useEffect(() => {
+    if (selectedPeriodoId !== '' || periodos.length === 0) return;
+    if (periodoActivo && periodos.some(p => p.id === periodoActivo.id)) {
+      setSelectedPeriodoId(periodoActivo.id);
+      return;
+    }
+    const delAnioActual = periodos.find(p => extraerAnioPeriodo(p) === anioActual);
+    setSelectedPeriodoId(delAnioActual ? delAnioActual.id : periodos[0].id);
+  }, [periodos, periodoActivo, selectedPeriodoId, anioActual]);
+
+  const periodoSeleccionado = useMemo(() => {
+    if (typeof selectedPeriodoId !== 'number') return null;
+    return periodos.find(p => p.id === selectedPeriodoId) || null;
+  }, [periodos, selectedPeriodoId]);
+
+  const anioSeleccionado = useMemo(() => {
+    if (selectedPeriodoId === 'todos') return undefined;
+    return extraerAnioPeriodo(periodoSeleccionado) ?? anioActual;
+  }, [selectedPeriodoId, periodoSeleccionado, anioActual]);
+
   const { niveles, grados } = useNiveles({ incluirGrados: true });
   const { paralelos, turnos, loading, error, crearParalelo, actualizarParalelo, eliminarParalelo, estadisticas } =
-    useParalelos({ anio: anioActual });
+    useParalelos({ anio: anioSeleccionado });
 
   const handleOpenDialog = (paralelo: Paralelo | null = null) => {
     setEditingParalelo(paralelo);
@@ -122,39 +160,84 @@ const Paralelos: React.FC = () => {
 
           {/* Filtros */}
           <Card sx={{
-            mt: 3, borderRadius: 3,
+            mt: 3, borderRadius: 3, overflow: 'hidden',
             border: `1px solid ${alpha(primary, 0.2)}`,
             background: `linear-gradient(135deg, ${alpha(primary, 0.04)}, transparent)`,
           }}>
             <CardContent sx={{ p: 2 }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-                <FilterListIcon sx={{ color: primary }} />
-                <Typography variant="body1" fontWeight="600">Filtrar por Nivel:</Typography>
-                <Chip
-                  label="Todos"
-                  onClick={() => setSelectedNivel(null)}
-                  sx={{
-                    fontWeight: 'bold',
-                    background: !selectedNivel ? gradient : undefined,
-                    color: !selectedNivel ? textOnPrimary : undefined,
-                    border: !selectedNivel ? 'none' : `1px solid ${alpha(primary, 0.3)}`,
-                  }}
-                />
-                {niveles.map(nivel => (
+              <Stack spacing={2}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+                  <CalendarMonthIcon sx={{ color: primary }} />
+                  <Typography variant="body1" fontWeight="600">Periodo Académico:</Typography>
+                  <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 260 } }}>
+                    <InputLabel id="periodo-paralelos-label">Periodo Académico</InputLabel>
+                    <Select
+                      labelId="periodo-paralelos-label"
+                      value={selectedPeriodoId}
+                      label="Periodo Académico"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setSelectedPeriodoId(val === 'todos' ? 'todos' : Number(val));
+                      }}
+                      sx={{ borderRadius: 2 }}
+                    >
+                      <MenuItem value="todos">Todos los periodos</MenuItem>
+                      {periodos.map(p => (
+                        <MenuItem key={p.id} value={p.id}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 1.5 }}>
+                            <span>{p.nombre}</span>
+                            {p.activo && (
+                              <Chip label="Activo" size="small" color="success" sx={{ height: 20, fontSize: '0.68rem', fontWeight: 700 }} />
+                            )}
+                            {!p.activo && p.cerrado && (
+                              <Chip label="Cerrado" size="small" variant="outlined" sx={{ height: 20, fontSize: '0.68rem', fontWeight: 700 }} />
+                            )}
+                          </Box>
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                  {anioSeleccionado && (
+                    <Chip
+                      label={`Mostrando gestión ${anioSeleccionado}`}
+                      size="small"
+                      sx={{ bgcolor: alpha(primary, 0.12), color: primary, fontWeight: 700 }}
+                    />
+                  )}
+                </Box>
+
+                <Divider sx={{ borderColor: alpha(primary, 0.12) }} />
+
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+                  <FilterListIcon sx={{ color: primary }} />
+                  <Typography variant="body1" fontWeight="600">Filtrar por Nivel:</Typography>
                   <Chip
-                    key={nivel.id}
-                    label={`${nivel.icono || ''} ${nivel.nombre}`}
-                    onClick={() => setSelectedNivel(nivel.id)}
+                    label="Todos"
+                    onClick={() => setSelectedNivel(null)}
                     sx={{
-                      bgcolor: selectedNivel === nivel.id ? nivel.color : alpha(nivel.color || primary, 0.1),
-                      color: selectedNivel === nivel.id ? 'white' : nivel.color,
-                      fontWeight: 'bold', border: `2px solid ${nivel.color}`,
-                      '&:hover': { bgcolor: nivel.color, color: 'white' }
+                      fontWeight: 'bold',
+                      background: !selectedNivel ? gradient : undefined,
+                      color: !selectedNivel ? textOnPrimary : undefined,
+                      border: !selectedNivel ? 'none' : `1px solid ${alpha(primary, 0.3)}`,
                     }}
                   />
-                ))}
-              </Box>
+                  {niveles.map(nivel => (
+                    <Chip
+                      key={nivel.id}
+                      label={`${nivel.icono || ''} ${nivel.nombre}`}
+                      onClick={() => setSelectedNivel(nivel.id)}
+                      sx={{
+                        bgcolor: selectedNivel === nivel.id ? nivel.color : alpha(nivel.color || primary, 0.1),
+                        color: selectedNivel === nivel.id ? 'white' : nivel.color,
+                        fontWeight: 'bold', border: `2px solid ${nivel.color}`,
+                        '&:hover': { bgcolor: nivel.color, color: 'white' }
+                      }}
+                    />
+                  ))}
+                </Box>
+              </Stack>
             </CardContent>
+            {(loading || loadingPeriodos) && <LinearProgress />}
           </Card>
         </Box>
       </Fade>
@@ -214,7 +297,7 @@ const Paralelos: React.FC = () => {
                       <Paper sx={{ p: { xs: 3, md: 4 }, textAlign: 'center', bgcolor: alpha(primary, 0.04), border: `1px dashed ${alpha(primary, 0.35)}`, borderRadius: 3 }}>
                         <WarningAmberIcon sx={{ fontSize: { xs: 36, md: 44 }, color: primary, mb: 1.5 }} />
                         <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', md: '1.15rem' } }}>
-                          No hay paralelos configurados
+                          No hay paralelos configurados{periodoSeleccionado ? ` para ${periodoSeleccionado.nombre}` : ''}
                         </Typography>
                         <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenDialog()} size="small"
                           sx={{ borderRadius: 2.5, px: 3, fontWeight: 'bold', background: gradient, color: textOnPrimary, '&:hover': { filter: 'brightness(1.1)' } }}>
@@ -247,7 +330,7 @@ const Paralelos: React.FC = () => {
       <ParaleloFormDialog
         open={openDialog} onClose={() => setOpenDialog(false)}
         onSave={handleSave} editingParalelo={editingParalelo}
-        loading={loading} grados={grados} turnos={turnos} anioActual={anioActual}
+        loading={loading} grados={grados} turnos={turnos} anioActual={anioSeleccionado ?? anioActual}
       />
 
       <Snackbar open={snackbar.open} autoHideDuration={4000} onClose={() => setSnackbar(s => ({ ...s, open: false }))}>

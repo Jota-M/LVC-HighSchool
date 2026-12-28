@@ -98,7 +98,7 @@ export const ParaleloCard: React.FC<ParaleloCardProps> = ({
                   Paralelo {paralelo.nombre}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
-                  {paralelo.grado_nombre}
+                  {paralelo.grado_nombre}{paralelo.anio ? ` · Gestión ${paralelo.anio}` : ''}
                 </Typography>
               </Box>
             </Box>
