@@ -49,7 +49,7 @@ import reservaCupoService from '@/services/reservaCupoService';
 import {
   ValidarEstudianteResponse,
   HermanoParaReserva,
-  ConfirmarReservaPayload,
+  RegistrarReservaAdminPayload,
 } from '@/types/reservaCupoTypes';
 import toast from 'react-hot-toast';
 
@@ -86,10 +86,11 @@ export const ModalNuevaReservaAdmin: React.FC<ModalNuevaReservaAdminProps> = ({
   const [motivoNoContinua, setMotivoNoContinua] = useState('');
   const [turnoDestinoId, setTurnoDestinoId] = useState<number>(1);
 
-  // Datos del Tutor / Responsable
+  // Datos del Tutor / Responsable (Opcional en Admin)
+  const [mostrarDatosTutor, setMostrarDatosTutor] = useState(false);
   const [tutorNombre, setTutorNombre] = useState('');
   const [tutorCi, setTutorCi] = useState('');
-  const [tutorParentesco, setTutorParentesco] = useState('Padre');
+  const [tutorParentesco, setTutorParentesco] = useState('');
   const [tutorTelefono, setTutorTelefono] = useState('');
   const [observaciones, setObservaciones] = useState('');
 
@@ -137,9 +138,10 @@ export const ModalNuevaReservaAdmin: React.FC<ModalNuevaReservaAdminProps> = ({
     setConfirmaContinuidad(true);
     setMotivoNoContinua('');
     setTurnoDestinoId(1);
+    setMostrarDatosTutor(false);
     setTutorNombre('');
     setTutorCi('');
-    setTutorParentesco('Padre');
+    setTutorParentesco('');
     setTutorTelefono('');
     setObservaciones('');
     setMostrarSeccionHermanos(false);
@@ -250,23 +252,10 @@ export const ModalNuevaReservaAdmin: React.FC<ModalNuevaReservaAdminProps> = ({
     setHermanosAgregados((prev) => prev.filter((h) => h.id_temp !== idTemp));
   };
 
-  // Enviar Confirmación de Reserva
+  // Enviar Confirmación de Reserva (Panel Admin: datos de tutor opcionales)
   const handleConfirmarReserva = async () => {
     if (!datosEstudiante?.estudiante || !datosEstudiante?.proyeccion_siguiente) {
       toast.error('Faltan datos del estudiante para confirmar la reserva.');
-      return;
-    }
-
-    if (!tutorNombre.trim()) {
-      toast.error('Ingrese el nombre del tutor o persona responsable.');
-      return;
-    }
-    if (!tutorCi.trim()) {
-      toast.error('Ingrese el CI del tutor o persona responsable.');
-      return;
-    }
-    if (!tutorTelefono.trim() || tutorTelefono.trim().length < 7) {
-      toast.error('Ingrese un número de teléfono / WhatsApp válido (mín. 7 dígitos).');
       return;
     }
 
@@ -274,7 +263,7 @@ export const ModalNuevaReservaAdmin: React.FC<ModalNuevaReservaAdminProps> = ({
     try {
       const periodoDestinoId = datosEstudiante.proyeccion_siguiente.periodo_id;
 
-      const payload: ConfirmarReservaPayload = {
+      const payload: RegistrarReservaAdminPayload = {
         periodo_academico_id: periodoDestinoId,
         estudiantes: [
           {
@@ -299,16 +288,16 @@ export const ModalNuevaReservaAdmin: React.FC<ModalNuevaReservaAdminProps> = ({
           genero: h.genero,
           observaciones: h.observaciones || 'Registro presencial en administración',
         })),
-        tutor_nombre: tutorNombre.trim(),
-        tutor_ci: tutorCi.trim(),
-        tutor_parentesco: tutorParentesco,
-        tutor_telefono: tutorTelefono.trim(),
+        tutor_nombre: tutorNombre.trim() || undefined,
+        tutor_ci: tutorCi.trim() || undefined,
+        tutor_parentesco: tutorParentesco.trim() || undefined,
+        tutor_telefono: tutorTelefono.trim() || undefined,
         observaciones:
           observaciones.trim() ||
-          'Reserva de cupo registrada presencialmente desde el Panel de Administración',
+          'Reserva registrada desde el Panel de Administración',
       };
 
-      const respuesta = await reservaCupoService.confirmarReserva(payload);
+      const respuesta = await reservaCupoService.registrarReservaAdmin(payload);
 
       const principalGenerado =
         respuesta.reserva_principal || respuesta.reservas?.[0];
@@ -790,7 +779,7 @@ export const ModalNuevaReservaAdmin: React.FC<ModalNuevaReservaAdminProps> = ({
                   </Box>
                 </Paper>
 
-                {/* Paso 2: Datos del Tutor / Responsable */}
+                {/* Paso 2: Observaciones y Datos del Tutor (Opcional en Admin) */}
                 <Paper
                   elevation={0}
                   sx={{
@@ -801,73 +790,90 @@ export const ModalNuevaReservaAdmin: React.FC<ModalNuevaReservaAdminProps> = ({
                     border: `1px solid ${borderCard}`,
                   }}
                 >
-                  <Typography variant="subtitle2" fontWeight={800} color="text.primary" sx={{ mb: 1.5 }}>
-                    Paso 2: Datos de Quien Realiza el Trámite (Tutor / Apoderado)
-                  </Typography>
+                  <TextField
+                    fullWidth
+                    size="small"
+                    label="Observaciones Administrativas (Opcional)"
+                    value={observaciones}
+                    onChange={(e) => setObservaciones(e.target.value)}
+                    placeholder="Notas o aclaraciones de secretaría..."
+                    sx={{ mb: 1.5 }}
+                  />
 
-                  <Grid container spacing={1.8}>
-                    <Grid size={{ xs: 12, sm: 6 }}>
-                      <TextField
-                        fullWidth
-                        required
-                        size="small"
-                        label="Nombre Completo del Tutor"
-                        value={tutorNombre}
-                        onChange={(e) => setTutorNombre(e.target.value)}
-                        placeholder="Ej: Juan Carlos Pérez Gómez"
-                      />
+                  <Divider sx={{ my: 1.2 }} />
+
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <PersonIcon sx={{ color: brand }} />
+                      <Box>
+                        <Typography variant="subtitle2" fontWeight={800} color="text.primary">
+                          ¿Ingresar datos del tutor manualmente? (Opcional)
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary" display="block">
+                          Si se deja desactivado, se tomará automáticamente el tutor registrado del estudiante (o &quot;Registro Administrativo&quot;).
+                        </Typography>
+                      </Box>
+                    </Box>
+                    <Switch
+                      checked={mostrarDatosTutor}
+                      onChange={(e) => setMostrarDatosTutor(e.target.checked)}
+                      color="primary"
+                    />
+                  </Box>
+
+                  {mostrarDatosTutor && (
+                    <Grid container spacing={1.8} sx={{ mt: 0.5, pt: 1.5, borderTop: `1px dashed ${borderCard}` }}>
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField
+                          fullWidth
+                          size="small"
+                          label="Nombre Completo del Tutor"
+                          value={tutorNombre}
+                          onChange={(e) => setTutorNombre(e.target.value)}
+                          placeholder="Ej: Juan Carlos Pérez Gómez"
+                        />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 3 }}>
+                        <TextField
+                          fullWidth
+                          size="small"
+                          label="Carnet de Identidad (CI)"
+                          value={tutorCi}
+                          onChange={(e) => setTutorCi(e.target.value)}
+                          placeholder="Ej: 5489123"
+                        />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 3 }}>
+                        <FormControl fullWidth size="small">
+                          <InputLabel>Parentesco</InputLabel>
+                          <Select
+                            value={tutorParentesco}
+                            label="Parentesco"
+                            onChange={(e) => setTutorParentesco(e.target.value)}
+                          >
+                            <MenuItem value="">Automático</MenuItem>
+                            <MenuItem value="Padre">Padre</MenuItem>
+                            <MenuItem value="Madre">Madre</MenuItem>
+                            <MenuItem value="Tutor Legal">Tutor Legal</MenuItem>
+                            <MenuItem value="Abuelo/a">Abuelo/a</MenuItem>
+                            <MenuItem value="Tío/a">Tío/a</MenuItem>
+                            <MenuItem value="Otro">Otro</MenuItem>
+                          </Select>
+                        </FormControl>
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField
+                          fullWidth
+                          size="small"
+                          label="Teléfono / Celular (WhatsApp)"
+                          value={tutorTelefono}
+                          onChange={(e) => setTutorTelefono(e.target.value)}
+                          placeholder="Ej: 71234567"
+                          helperText="Solo si desea enviar confirmación por WhatsApp"
+                        />
+                      </Grid>
                     </Grid>
-                    <Grid size={{ xs: 12, sm: 3 }}>
-                      <TextField
-                        fullWidth
-                        required
-                        size="small"
-                        label="Carnet de Identidad (CI)"
-                        value={tutorCi}
-                        onChange={(e) => setTutorCi(e.target.value)}
-                        placeholder="Ej: 5489123"
-                      />
-                    </Grid>
-                    <Grid size={{ xs: 12, sm: 3 }}>
-                      <FormControl fullWidth size="small">
-                        <InputLabel>Parentesco</InputLabel>
-                        <Select
-                          value={tutorParentesco}
-                          label="Parentesco"
-                          onChange={(e) => setTutorParentesco(e.target.value)}
-                        >
-                          <MenuItem value="Padre">Padre</MenuItem>
-                          <MenuItem value="Madre">Madre</MenuItem>
-                          <MenuItem value="Tutor Legal">Tutor Legal</MenuItem>
-                          <MenuItem value="Abuelo/a">Abuelo/a</MenuItem>
-                          <MenuItem value="Tío/a">Tío/a</MenuItem>
-                          <MenuItem value="Otro">Otro</MenuItem>
-                        </Select>
-                      </FormControl>
-                    </Grid>
-                    <Grid size={{ xs: 12, sm: 4 }}>
-                      <TextField
-                        fullWidth
-                        required
-                        size="small"
-                        label="Teléfono / Celular (WhatsApp)"
-                        value={tutorTelefono}
-                        onChange={(e) => setTutorTelefono(e.target.value)}
-                        placeholder="Ej: 71234567"
-                        helperText="Se enviará confirmación y citación"
-                      />
-                    </Grid>
-                    <Grid size={{ xs: 12, sm: 8 }}>
-                      <TextField
-                        fullWidth
-                        size="small"
-                        label="Observaciones Administrativas (Opcional)"
-                        value={observaciones}
-                        onChange={(e) => setObservaciones(e.target.value)}
-                        placeholder="Notas o aclaraciones de secretaría..."
-                      />
-                    </Grid>
-                  </Grid>
+                  )}
                 </Paper>
 
                 {/* Paso 3: Sección Opcional de Hermanos Nuevos */}

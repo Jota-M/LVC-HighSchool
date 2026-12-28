@@ -241,6 +241,14 @@ export interface ConfirmarReservaPayload {
     observaciones?: string;
 }
 
+export interface RegistrarReservaAdminPayload extends Omit<ConfirmarReservaPayload, 'tutor_nombre' | 'tutor_ci' | 'tutor_parentesco' | 'tutor_telefono'> {
+    tutor_nombre?: string;
+    tutor_ci?: string;
+    tutor_parentesco?: string;
+    tutor_telefono?: string;
+    notificar_whatsapp?: boolean;
+}
+
 export interface ConfirmarReservaResponse {
     success: boolean;
     message: string;

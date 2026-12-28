@@ -3,6 +3,7 @@ import api from '@/lib/api';
 import {
   ValidarEstudianteResponse,
   ConfirmarReservaPayload,
+  RegistrarReservaAdminPayload,
   ConfirmarReservaResponse,
   ReservaCupoData,
   ReservaCupoHermanoData,
@@ -25,6 +26,14 @@ class ReservaCupoService {
    */
   async confirmarReserva(payload: ConfirmarReservaPayload): Promise<ConfirmarReservaResponse['data']> {
     const { data } = await api.post('/reserva-cupo/confirmar', payload);
+    return data.data;
+  }
+
+  /**
+   * Registra una reserva desde el panel administrativo con datos del tutor opcionales
+   */
+  async registrarReservaAdmin(payload: RegistrarReservaAdminPayload): Promise<ConfirmarReservaResponse['data']> {
+    const { data } = await api.post('/reserva-cupo/admin/registrar', payload);
     return data.data;
   }
 

@@ -740,7 +740,11 @@ export default function ReservaCuposDashboardPage() {
   };
 
   const handleWhatsAppReserva = (r: ReservaCupoData) => {
-    const tel = r.tutor_telefono.replace(/\D/g, '');
+    const tel = (r.tutor_telefono || '').replace(/\D/g, '');
+    if (tel.length < 7) {
+      toast.error('Esta reserva no tiene un número de WhatsApp registrado');
+      return;
+    }
     const numWhatsapp = tel.startsWith('591') ? tel : `591${tel}`;
     const texto = encodeURIComponent(
       `Hola ${r.tutor_nombre}, le saludamos de la U.E.P. La Voz de Cristo respecto a la Reserva de Cupo de ${r.estudiante_nombre_completo} para la Gestión 2027 (Código: ${r.codigo_reserva}).`
