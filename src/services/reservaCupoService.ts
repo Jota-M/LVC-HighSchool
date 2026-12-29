@@ -115,7 +115,7 @@ class ReservaCupoService {
    * Retorna la URL para previsualizar o descargar el PDF oficial
    */
   getReciboPDFUrl(codigo: string, preview = true): string {
-    const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'https://api.uepclavozdecristo.site';
+    const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'https://api.ueplavozdecristo.site';
     return `${baseUrl}/api/reserva-cupo/recibo/${codigo}/pdf?preview=${preview}`;
   }
 

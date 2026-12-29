@@ -67,7 +67,7 @@ export default function VerificarReciboPage() {
   const [data, setData] = useState<ReciboData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL || 'https://api.uepclavozdecristo.site';
+  const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL || 'https://api.ueplavozdecristo.site';
 
   useEffect(() => {
     if (!codigo) return;
