@@ -1,14 +1,17 @@
 // types/cursoVacacionalTypes.ts
 
 // ============================================
-// PAQUETE VACACIONAL (NUEVO)
+// PAQUETE / REGLA DE TARIFA VACACIONAL
 // ============================================
+export type TipoReglaPaquete = 'paquete_fijo' | 'precio_unitario_desde';
+
 export interface PaqueteVacacional {
   id: number;
   periodo_vacacional_id: number | null;
   periodo_nombre?: string;
   periodo_codigo?: string | null;
   nombre: string;
+  tipo_regla: TipoReglaPaquete;
   cantidad_cursos: number;
   precio: number;
   descripcion?: string | null;
@@ -22,6 +25,7 @@ export interface PaqueteVacacional {
 export interface PaqueteVacacionalCreate {
   periodo_vacacional_id: number;
   nombre: string;
+  tipo_regla?: TipoReglaPaquete;
   cantidad_cursos: number;
   precio: number;
   descripcion?: string;
@@ -32,8 +36,49 @@ export interface PaqueteVacacionalUpdate extends Partial<PaqueteVacacionalCreate
 
 export interface PaqueteVacacionalFilters {
   periodo_vacacional_id?: number;
+  tipo_regla?: TipoReglaPaquete;
   search?: string;
   activo?: boolean;
+}
+
+export interface ReglaTarifaAplicada {
+  id: number;
+  nombre: string;
+  tipo_regla: TipoReglaPaquete;
+  cantidad_cursos: number;
+  precio: number;
+  descripcion: string | null;
+}
+
+export interface SiguienteNivelTarifa {
+  id: number;
+  nombre: string;
+  tipo_regla: TipoReglaPaquete;
+  cantidad_cursos: number;
+  faltan_cursos: number;
+  precio_objetivo: number;
+  precio_unitario_objetivo: number;
+}
+
+export interface CotizacionVacacional {
+  periodo_vacacional_id?: number | null;
+  cursos_previos: number;
+  cursos_nuevos: number;
+  total_acumulado: number;
+  precio_original: number;
+  monto_final: number;
+  precio_unitario_efectivo: number;
+  ahorro: number;
+  porcentaje_ahorro: number;
+  regla_aplicada: ReglaTarifaAplicada | null;
+  siguiente_nivel: SiguienteNivelTarifa | null;
+  aplico_acumulativo: boolean;
+}
+
+export interface CotizacionVacacionalRequest {
+  cursos: number[];
+  periodo_vacacional_id?: number | null;
+  ci?: string | null;
 }
 
 // ============================================
@@ -219,6 +264,7 @@ export interface InscripcionVacacional {
   paquete_nombre?: string;
   paquete_cantidad?: number;
   paquete_precio?: number;
+  paquete_tipo_regla?: TipoReglaPaquete | null;
   verificado_por_username?: string;
 }
 
@@ -345,6 +391,7 @@ export interface InscripcionGrupalResponse {
   monto_pagado: number;
   total_cursos: number;
   inscripciones: InscripcionVacacional[];
+  cotizacion?: CotizacionVacacional;
   requiere_verificacion: boolean;
   qr?: QRVacacionalData | null;
 }

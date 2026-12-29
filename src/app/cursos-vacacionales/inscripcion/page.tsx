@@ -23,12 +23,10 @@ import {
   CardMedia,
   Skeleton,
   Avatar,
-  List,
-  ListItem,
-  ListItemIcon,
-  ListItemText,
   CircularProgress,
   Fade,
+  IconButton,
+  Tooltip,
 } from "@mui/material";
 import {
   ArrowBack,
@@ -37,14 +35,10 @@ import {
   School,
   Person,
   QrCode2,
-  Star,
   CalendarMonth,
   AccessTime,
-  Savings,
   LocalOffer,
   EventSeat,
-  LocationOn,
-  Description,
   Phone,
   Email,
   FamilyRestroom,
@@ -53,22 +47,28 @@ import {
   Refresh,
   Verified,
   MenuBook,
+  Close,
+  Badge,
+  Savings,
 } from "@mui/icons-material";
 import { keyframes } from "@mui/system";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSnackbar } from "notistack";
 import "@fontsource/roboto";
 import {
-  usePaqueteVacacional,
+  usePaquetesVacacionales,
   useCursosPublicos,
   usePeriodoActivo,
-  useCursoPublico,
   useInscripcionesVacacionales,
   useEstadoQRVacacional,
   useInscripcionPDF,
+  useCotizacionVacacional,
 } from "@/hooks/useCursosVacacionales";
 import { InscripcionGrupalResponse, QRVacacionalData } from "@/types/cursoVacacionalTypes";
-import { verificarCruceHorarioCursos } from "@/utils/cursoVacacionalHelpers";
+import {
+  verificarCruceHorarioCursos,
+  calcularCotizacionLocal,
+} from "@/utils/cursoVacacionalHelpers";
 import Navbar from "../Navbar";
 import Footer from "../../components/HomePage/Footer";
 
@@ -89,6 +89,12 @@ interface StepItem {
   icon: React.ElementType;
   color: string;
 }
+
+const STEPS: StepItem[] = [
+  { label: "Seleccionar Cursos", icon: MenuBook, color: "#0288d1" },
+  { label: "Estudiante y Tutor", icon: Person, color: "#10b981" },
+  { label: "Confirmar y Pagar", icon: CheckCircle, color: "#f59e0b" },
+];
 
 function VacacionalStepper({
   activeStep,
@@ -199,7 +205,7 @@ function VacacionalStepper({
   );
 }
 
-// ─── Contenido Principal del Formulario ───────────────────────────────────────
+// ─── Contenido Principal del Formulario (Carrito Libre) ───────────────────────
 function InscripcionContent() {
   const theme = useTheme();
   const isDark = theme.palette.mode === "dark";
@@ -207,20 +213,18 @@ function InscripcionContent() {
   const searchParams = useSearchParams();
   const { enqueueSnackbar } = useSnackbar();
 
-  const paqueteId = searchParams.get("paquete");
-  const cursoId = searchParams.get("curso");
-  const esPaquete = !!paqueteId;
-  const esIndividual = !!cursoId;
+  const paqueteParam = searchParams.get("paquete");
+  const cursoParam = searchParams.get("curso");
+  const cursosParam = searchParams.get("cursos");
+  const paqueteGuiaId = paqueteParam ? parseInt(paqueteParam, 10) : null;
 
-  const { paquete, isLoading: loadingPaquete } = usePaqueteVacacional(
-    paqueteId ? parseInt(paqueteId) : null
+  const { periodo, isLoading: loadingPeriodo, hayPeriodoActivo } = usePeriodoActivo();
+  const { paquetes, isLoading: loadingPaquetes } = usePaquetesVacacionales(
+    periodo?.id ? { periodo_vacacional_id: periodo.id } : undefined,
+    { enabled: !!periodo?.id }
   );
-  const { curso: cursoIndividual, isLoading: loadingCurso } = useCursoPublico(
-    cursoId ? parseInt(cursoId) : null
-  );
-  const { periodo } = usePeriodoActivo();
   const { cursos, isLoading: loadingCursos } = useCursosPublicos(
-    periodo?.id && esPaquete
+    periodo?.id
       ? {
           periodo_vacacional_id: periodo.id,
           activo: true,
@@ -228,8 +232,9 @@ function InscripcionContent() {
           limit: 100,
         }
       : {},
-    { enabled: !!periodo?.id && esPaquete }
+    { enabled: !!periodo?.id }
   );
+
   const { inscribirPublicoAsync, regenerarQR, isInscribiendo, isRegenerandoQR } =
     useInscripcionesVacacionales();
   const { descargarPDFPublico, isDownloading } = useInscripcionPDF();
@@ -240,7 +245,83 @@ function InscripcionContent() {
   const [qrActual, setQrActual] = useState<QRVacacionalData | null>(null);
   const [tiempoRestante, setTiempoRestante] = useState<number>(30 * 60);
   const [cursosSeleccionados, setCursosSeleccionados] = useState<number[]>([]);
+  const [preseleccionAplicada, setPreseleccionAplicada] = useState(false);
+  const [ciDebounced, setCiDebounced] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const [formData, setFormData] = useState({
+    nombres: "",
+    apellido_paterno: "",
+    apellido_materno: "",
+    fecha_nacimiento: "",
+    ci: "",
+    genero: "masculino",
+    telefono: "",
+    email: "",
+    nombre_tutor: "",
+    ci_tutor: "",
+    telefono_tutor: "",
+    parentesco_tutor: "padre",
+  });
+
+  // Preselección inicial desde query params (?curso=ID o ?cursos=1,2,3)
+  useEffect(() => {
+    if (preseleccionAplicada || loadingCursos) return;
+
+    const idsIniciales: number[] = [];
+    if (cursosParam) {
+      cursosParam.split(",").forEach((raw) => {
+        const parsed = parseInt(raw.trim(), 10);
+        if (!isNaN(parsed) && parsed > 0) idsIniciales.push(parsed);
+      });
+    } else if (cursoParam) {
+      const parsed = parseInt(cursoParam, 10);
+      if (!isNaN(parsed) && parsed > 0) idsIniciales.push(parsed);
+    }
+
+    if (idsIniciales.length > 0) {
+      const validIds = [...new Set(idsIniciales)].filter((id) =>
+        cursos.length === 0 ? true : cursos.some((c) => c.id === id)
+      );
+      if (validIds.length > 0) {
+        setCursosSeleccionados(validIds);
+      }
+    }
+    setPreseleccionAplicada(true);
+  }, [cursoParam, cursosParam, cursos, loadingCursos, preseleccionAplicada]);
+
+  // Debounce del CI para consultar cursos previos pagados del periodo
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setCiDebounced(formData.ci.trim());
+    }, 400);
+    return () => clearTimeout(t);
+  }, [formData.ci]);
+
+  const { cotizacion: cotizacionServidor, isLoading: loadingCotizacion } =
+    useCotizacionVacacional({
+      cursos: cursosSeleccionados,
+      periodo_vacacional_id: periodo?.id || null,
+      ci: ciDebounced,
+      esPublico: true,
+      enabled: !!periodo?.id,
+    });
+
+  const cursosSeleccionadosData = cursos.filter((c) =>
+    cursosSeleccionados.includes(c.id)
+  );
+  const cursosPrevios = cotizacionServidor?.cursos_previos ?? 0;
+
+  // Cálculo instantáneo (0ms) combinado con cursos_previos reales del backend
+  const cotizacion = calcularCotizacionLocal({
+    cursosSeleccionados: cursosSeleccionadosData,
+    reglas: paquetes,
+    cursosPrevios,
+  });
+
+  const paqueteGuia = paqueteGuiaId
+    ? paquetes.find((p) => p.id === paqueteGuiaId) || null
+    : null;
 
   const { estadoQR, refetch: refetchEstadoQR } = useEstadoQRVacacional(
     inscripcionCreada?.codigo_grupo || null,
@@ -267,53 +348,9 @@ function InscripcionContent() {
     return () => clearInterval(timer);
   }, [qrActual?.qr_expiracion, pagadoConfirmado]);
 
-  const [formData, setFormData] = useState({
-    nombres: "",
-    apellido_paterno: "",
-    apellido_materno: "",
-    fecha_nacimiento: "",
-    ci: "",
-    genero: "masculino",
-    telefono: "",
-    email: "",
-    nombre_tutor: "",
-    ci_tutor: "",
-    telefono_tutor: "",
-    parentesco_tutor: "padre",
-    monto_pagado: 0,
-  });
-
-  useEffect(() => {
-    if (esIndividual && cursoId) {
-      setCursosSeleccionados([parseInt(cursoId)]);
-    }
-  }, [esIndividual, cursoId]);
-
-  useEffect(() => {
-    if (esPaquete && paquete) {
-      setFormData((prev) => ({ ...prev, monto_pagado: paquete.precio }));
-    } else if (esIndividual && cursoIndividual) {
-      setFormData((prev) => ({ ...prev, monto_pagado: cursoIndividual.costo }));
-    }
-  }, [esPaquete, esIndividual, paquete, cursoIndividual]);
-
-  useEffect(() => {
-    if (!paqueteId && !cursoId) {
-      enqueueSnackbar("No se especificó paquete ni curso", { variant: "error" });
-      router.push("/cursos-vacacionales");
-    }
-  }, [paqueteId, cursoId, router, enqueueSnackbar]);
-
   const handleCursoToggle = (cursoIdToggle: number) => {
     if (cursosSeleccionados.includes(cursoIdToggle)) {
       setCursosSeleccionados((prev) => prev.filter((id) => id !== cursoIdToggle));
-      return;
-    }
-
-    if (paquete && cursosSeleccionados.length >= paquete.cantidad_cursos) {
-      enqueueSnackbar(`Solo puedes seleccionar ${paquete.cantidad_cursos} curso(s)`, {
-        variant: "warning",
-      });
       return;
     }
 
@@ -348,18 +385,16 @@ function InscripcionContent() {
   const validateStep = (step: number): boolean => {
     const newErrors: Record<string, string> = {};
 
-    if (step === 0 && esPaquete) {
-      if (!paquete) return false;
-      if (cursosSeleccionados.length !== paquete.cantidad_cursos) {
-        enqueueSnackbar(
-          `Debes seleccionar exactamente ${paquete.cantidad_cursos} curso(s)`,
-          { variant: "error" }
-        );
+    if (step === 0) {
+      if (cursosSeleccionados.length === 0) {
+        enqueueSnackbar("Debes seleccionar al menos un curso para continuar", {
+          variant: "warning",
+        });
         return false;
       }
     }
 
-    if ((esPaquete && step === 1) || (esIndividual && step === 0)) {
+    if (step === 1) {
       if (!formData.nombres.trim()) newErrors.nombres = "Campo requerido";
       if (!formData.apellido_paterno.trim())
         newErrors.apellido_paterno = "Campo requerido";
@@ -390,17 +425,16 @@ function InscripcionContent() {
   };
 
   const handleSubmit = async () => {
-    if (!validateStep(activeStep)) return;
+    if (!validateStep(0) || !validateStep(1)) return;
 
     try {
       const resp = await inscribirPublicoAsync({
         cursos: cursosSeleccionados,
-        paquete_id: paquete?.id || undefined,
         nombres: formData.nombres,
         apellido_paterno: formData.apellido_paterno,
         apellido_materno: formData.apellido_materno || undefined,
         fecha_nacimiento: formData.fecha_nacimiento,
-        ci: formData.ci || undefined,
+        ci: formData.ci.trim() || undefined,
         genero: formData.genero as "masculino" | "femenino" | "otro",
         telefono: formData.telefono || undefined,
         email: formData.email || undefined,
@@ -446,7 +480,6 @@ function InscripcionContent() {
     return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   };
 
-  // Estilos compartidos estilo PreInscripcion
   const pageBackground = isDark
     ? "linear-gradient(135deg, #010c17 0%, #090B26 50%, #010c17 100%)"
     : "linear-gradient(135deg, #fdfcfb 0%, #f0f7ff 50%, #fdfcfb 100%)";
@@ -491,7 +524,7 @@ function InscripcionContent() {
 
   const priceColor = isDark ? "#facc15" : "#01579b";
 
-  if (loadingPaquete || loadingCursos || loadingCurso) {
+  if (loadingPeriodo || loadingPaquetes || loadingCursos) {
     return (
       <Box sx={{ minHeight: "100vh", background: pageBackground }}>
         <Navbar />
@@ -503,27 +536,22 @@ function InscripcionContent() {
     );
   }
 
-  if (esPaquete && !paquete) {
+  if (!hayPeriodoActivo) {
     return (
       <Box sx={{ minHeight: "100vh", background: pageBackground }}>
         <Navbar />
         <Container maxWidth="lg" sx={{ pt: 18, pb: 10 }}>
-          <Alert severity="error" sx={{ borderRadius: "16px" }}>
-            Paquete no encontrado
+          <Alert severity="info" sx={{ borderRadius: "16px", mb: 3 }}>
+            Actualmente no hay un periodo vacacional activo para inscripciones.
           </Alert>
-        </Container>
-      </Box>
-    );
-  }
-
-  if (esIndividual && !cursoIndividual) {
-    return (
-      <Box sx={{ minHeight: "100vh", background: pageBackground }}>
-        <Navbar />
-        <Container maxWidth="lg" sx={{ pt: 18, pb: 10 }}>
-          <Alert severity="error" sx={{ borderRadius: "16px" }}>
-            Curso no encontrado
-          </Alert>
+          <Button
+            variant="outlined"
+            startIcon={<ArrowBack />}
+            onClick={() => router.push("/cursos-vacacionales")}
+            sx={buttonStyle}
+          >
+            Volver a Cursos Vacacionales
+          </Button>
         </Container>
       </Box>
     );
@@ -575,7 +603,11 @@ function InscripcionContent() {
             >
               ¡Pago e Inscripción Confirmados!
             </Typography>
-            <Typography variant="body1" color="text.secondary" sx={{ mb: 3, maxWidth: 560, mx: "auto" }}>
+            <Typography
+              variant="body1"
+              color="text.secondary"
+              sx={{ mb: 3, maxWidth: 560, mx: "auto" }}
+            >
               Tu pago vía QR SIP Banco BISA fue verificado automáticamente.
             </Typography>
             <Stack
@@ -751,7 +783,10 @@ function InscripcionContent() {
                   </Stack>
                 </>
               ) : (
-                <Alert severity="error" sx={{ width: "100%", borderRadius: "16px", textAlign: "left" }}>
+                <Alert
+                  severity="error"
+                  sx={{ width: "100%", borderRadius: "16px", textAlign: "left" }}
+                >
                   <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
                     El tiempo del código QR ha expirado
                   </Typography>
@@ -784,7 +819,10 @@ function InscripcionContent() {
                 </Alert>
               )}
 
-              <Alert severity="info" sx={{ width: "100%", borderRadius: "14px", textAlign: "left" }}>
+              <Alert
+                severity="info"
+                sx={{ width: "100%", borderRadius: "14px", textAlign: "left" }}
+              >
                 Abre la app de tu banco en Bolivia, selecciona <strong>Pago con QR</strong> y escanea
                 la imagen. En cuanto se realice el pago, esta pantalla se actualizará
                 automáticamente y podrás descargar tu comprobante.
@@ -796,25 +834,6 @@ function InscripcionContent() {
       </Box>
     );
   }
-
-  const cursosSeleccionadosData = esPaquete
-    ? cursos.filter((c) => cursosSeleccionados.includes(c.id))
-    : cursoIndividual
-    ? [cursoIndividual]
-    : [];
-
-  const cursoData = esIndividual ? cursoIndividual : null;
-
-  const steps: StepItem[] = esPaquete
-    ? [
-        { label: "Seleccionar Cursos", icon: MenuBook, color: "#0288d1" },
-        { label: "Estudiante y Tutor", icon: Person, color: "#10b981" },
-        { label: "Confirmar y Pagar", icon: CheckCircle, color: "#f59e0b" },
-      ]
-    : [
-        { label: "Estudiante y Tutor", icon: Person, color: "#0288d1" },
-        { label: "Confirmar y Pagar", icon: CheckCircle, color: "#10b981" },
-      ];
 
   return (
     <Box
@@ -854,7 +873,7 @@ function InscripcionContent() {
         maxWidth="lg"
         sx={{ flex: 1, position: "relative", zIndex: 1, pt: { xs: 15, md: 18 }, pb: 10 }}
       >
-        {/* Botón volver + Encabezado centrado estilo PreInscripcion */}
+        {/* Botón volver + Encabezado */}
         <Box sx={{ mb: 4 }}>
           <Button
             variant="text"
@@ -874,8 +893,8 @@ function InscripcionContent() {
 
           <Box sx={{ textAlign: "center" }}>
             <Chip
-              icon={esPaquete ? <Savings /> : <Star />}
-              label={esPaquete ? "INSCRIPCIÓN POR PAQUETE" : "INSCRIPCIÓN INDIVIDUAL"}
+              icon={<Savings />}
+              label={periodo?.nombre ? `INSCRIPCIÓN · ${periodo.nombre.toUpperCase()}` : "ARMÁ TU INSCRIPCIÓN"}
               sx={{
                 fontFamily: "'Montserrat', sans-serif",
                 fontWeight: 800,
@@ -904,22 +923,22 @@ function InscripcionContent() {
                 fontSize: { xs: "1.8rem", md: "2.5rem" },
               }}
             >
-              {esPaquete ? paquete?.nombre : cursoIndividual?.nombre}
+              Arma tu Inscripción Vacacional
             </Typography>
 
             <Typography
               variant="body1"
               color="text.secondary"
-              sx={{ fontFamily: "'Montserrat', sans-serif", maxWidth: 640, mx: "auto" }}
+              sx={{ fontFamily: "'Montserrat', sans-serif", maxWidth: 660, mx: "auto" }}
             >
-              Completa los pasos para reservar tu cupo; el código QR de pago se generará al finalizar la inscripción.
+              Elige los cursos que desees sin límite; calculamos automáticamente la mejor tarifa y acumulamos tus cursos previos por CI en el periodo.
             </Typography>
           </Box>
         </Box>
 
-        {/* Stepper visual separado estilo PreInscripcion */}
+        {/* Stepper */}
         <Paper elevation={0} sx={{ ...paperStyle, mb: 4, p: { xs: 2.5, md: 3.5 } }}>
-          <VacacionalStepper activeStep={activeStep} steps={steps} />
+          <VacacionalStepper activeStep={activeStep} steps={STEPS} />
         </Paper>
 
         <Grid container spacing={3.5} alignItems="flex-start">
@@ -928,9 +947,89 @@ function InscripcionContent() {
             <Paper elevation={0} sx={paperStyle}>
               <Fade in key={activeStep} timeout={350}>
                 <Box>
-                  {/* STEP 0 (solo paquetes): Selección de Cursos */}
-                  {activeStep === 0 && esPaquete && (
+                  {/* STEP 0: Carrito Libre de Cursos */}
+                  {activeStep === 0 && (
                     <Box>
+                      {/* Banner guía si vino desde un paquete/tarifa específica */}
+                      {paqueteGuia && (
+                        <Alert
+                          severity="info"
+                          icon={<LocalOffer />}
+                          sx={{ mb: 3, borderRadius: "16px" }}
+                        >
+                          <Typography variant="subtitle2" fontWeight={800}>
+                            {paqueteGuia.nombre}
+                          </Typography>
+                          <Typography variant="body2">
+                            {paqueteGuia.tipo_regla === "precio_unitario_desde"
+                              ? `Selecciona ${paqueteGuia.cantidad_cursos} o más cursos (sumando los que ya pagaste en este periodo) y cada curso baja a Bs. ${Number(paqueteGuia.precio).toFixed(2)}.`
+                              : `Selecciona ${paqueteGuia.cantidad_cursos} cursos para obtener el precio de Bs. ${Number(paqueteGuia.precio).toFixed(2)} — o elige más/menos libremente y te aplicaremos la mejor tarifa disponible.`}
+                          </Typography>
+                        </Alert>
+                      )}
+
+                      {/* Tarjeta CI para acumular cursos previos */}
+                      <Paper
+                        elevation={0}
+                        sx={{
+                          p: 2.5,
+                          mb: 3,
+                          borderRadius: "16px",
+                          border: `1px solid ${
+                            isDark ? "rgba(56, 189, 248, 0.28)" : "rgba(2, 136, 209, 0.2)"
+                          }`,
+                          bgcolor: isDark
+                            ? "rgba(2, 136, 209, 0.08)"
+                            : "rgba(2, 136, 209, 0.04)",
+                        }}
+                      >
+                        <Grid container spacing={2} alignItems="center">
+                          <Grid size={{ xs: 12, sm: 5 }}>
+                            <TextField
+                              label="CI del estudiante (opcional)"
+                              placeholder="Ej: 12345678"
+                              size="small"
+                              fullWidth
+                              value={formData.ci}
+                              onChange={(e) => handleChange("ci", e.target.value)}
+                              InputProps={{
+                                startAdornment: (
+                                  <Badge
+                                    sx={{
+                                      mr: 1,
+                                      fontSize: 18,
+                                      color: isDark ? "#38bdf8" : "#01579b",
+                                    }}
+                                  />
+                                ),
+                              }}
+                              sx={textFieldStyle}
+                            />
+                          </Grid>
+                          <Grid size={{ xs: 12, sm: 7 }}>
+                            {loadingCotizacion && ciDebounced.length >= 5 ? (
+                              <Stack direction="row" spacing={1} alignItems="center">
+                                <CircularProgress size={16} />
+                                <Typography variant="caption" color="text.secondary">
+                                  Consultando cursos previos del estudiante...
+                                </Typography>
+                              </Stack>
+                            ) : cursosPrevios > 0 ? (
+                              <Alert severity="success" sx={{ py: 0.4, borderRadius: "12px" }}>
+                                <Typography variant="caption" fontWeight={700}>
+                                  ¡Detectamos {cursosPrevios} curso(s) pagado(s) previamente! Se suman para darte el mejor precio por volumen.
+                                </Typography>
+                              </Alert>
+                            ) : (
+                              <Typography variant="caption" color="text.secondary" sx={{ display: "block", lineHeight: 1.5 }}>
+                                <strong>¿Ya inscribiste cursos antes en este periodo?</strong> Ingresa el CI del estudiante para acumular tus cursos al descuento por volumen.
+                              </Typography>
+                            )}
+                          </Grid>
+                        </Grid>
+                      </Paper>
+
+                      {/* Header selección */}
                       <Box
                         sx={{
                           display: "flex",
@@ -938,7 +1037,7 @@ function InscripcionContent() {
                           justifyContent: "space-between",
                           flexWrap: "wrap",
                           gap: 1.5,
-                          mb: 3,
+                          mb: 2.5,
                         }}
                       >
                         <Box>
@@ -946,23 +1045,25 @@ function InscripcionContent() {
                             variant="h6"
                             sx={{ fontFamily: "'Montserrat', sans-serif", fontWeight: 800 }}
                           >
-                            Elige tus {paquete?.cantidad_cursos} cursos
+                            Elige tus cursos
                           </Typography>
                           <Typography variant="body2" color="text.secondary">
-                            Selecciona los talleres que deseas incluir en tu paquete
+                            Haz clic en los talleres que quieras agregar o quitar de tu inscripción
                           </Typography>
                         </Box>
                         <Chip
-                          label={`${cursosSeleccionados.length} / ${paquete?.cantidad_cursos} seleccionados`}
+                          label={`${cursosSeleccionados.length} seleccionado(s)${
+                            cursosPrevios > 0 ? ` · ${cotizacion.total_acumulado} total` : ""
+                          }`}
                           sx={{
                             fontFamily: "'Montserrat', sans-serif",
                             fontWeight: 800,
                             bgcolor:
-                              cursosSeleccionados.length === paquete?.cantidad_cursos
+                              cursosSeleccionados.length > 0
                                 ? alpha("#10b981", 0.15)
                                 : alpha("#0288d1", 0.12),
                             color:
-                              cursosSeleccionados.length === paquete?.cantidad_cursos
+                              cursosSeleccionados.length > 0
                                 ? "#10b981"
                                 : isDark
                                 ? "#38bdf8"
@@ -974,20 +1075,19 @@ function InscripcionContent() {
                       <Grid container spacing={2.5}>
                         {cursos.map((curso) => {
                           const isSelected = cursosSeleccionados.includes(curso.id);
-                          const isDisabled =
-                            !isSelected &&
-                            cursosSeleccionados.length >= (paquete?.cantidad_cursos ?? 0);
+                          const usaTarifaVolumen =
+                            isSelected &&
+                            cotizacion.regla_aplicada?.tipo_regla === "precio_unitario_desde";
 
                           return (
                             <Grid size={{ xs: 12, sm: 6 }} key={curso.id}>
                               <Card
                                 elevation={0}
-                                onClick={() => !isDisabled && handleCursoToggle(curso.id)}
+                                onClick={() => handleCursoToggle(curso.id)}
                                 sx={{
                                   height: "100%",
                                   position: "relative",
-                                  cursor: isDisabled ? "not-allowed" : "pointer",
-                                  opacity: isDisabled ? 0.5 : 1,
+                                  cursor: "pointer",
                                   borderRadius: "18px",
                                   overflow: "hidden",
                                   border: isSelected
@@ -1002,10 +1102,8 @@ function InscripcionContent() {
                                     : "#fff",
                                   transition: "all 0.25s ease",
                                   "&:hover": {
-                                    transform: isDisabled ? "none" : "translateY(-4px)",
-                                    borderColor: isDisabled
-                                      ? undefined
-                                      : isSelected
+                                    transform: "translateY(-4px)",
+                                    borderColor: isSelected
                                       ? "#10b981"
                                       : isDark
                                       ? "#facc15"
@@ -1016,7 +1114,7 @@ function InscripcionContent() {
                                 {isSelected && (
                                   <Chip
                                     icon={<CheckCircle sx={{ color: "#fff !important", fontSize: 15 }} />}
-                                    label="Elegido"
+                                    label="Agregado"
                                     size="small"
                                     sx={{
                                       position: "absolute",
@@ -1073,7 +1171,7 @@ function InscripcionContent() {
                                   >
                                     {curso.nombre}
                                   </Typography>
-                                  <Stack spacing={0.6}>
+                                  <Stack spacing={0.6} sx={{ mb: 1.5 }}>
                                     {curso.dias_semana && (
                                       <Stack direction="row" spacing={0.8} alignItems="center">
                                         <CalendarMonth sx={{ fontSize: 16, color: "#0288d1" }} />
@@ -1097,6 +1195,51 @@ function InscripcionContent() {
                                       </Typography>
                                     </Stack>
                                   </Stack>
+
+                                  <Divider sx={{ my: 1 }} />
+                                  <Stack direction="row" alignItems="baseline" spacing={1}>
+                                    {usaTarifaVolumen ? (
+                                      <>
+                                        <Typography
+                                          variant="caption"
+                                          sx={{
+                                            textDecoration: "line-through",
+                                            color: "text.secondary",
+                                            fontWeight: 600,
+                                          }}
+                                        >
+                                          Bs. {Number(curso.costo).toFixed(0)}
+                                        </Typography>
+                                        <Typography
+                                          variant="subtitle1"
+                                          sx={{
+                                            fontFamily: "'Montserrat', sans-serif",
+                                            fontWeight: 900,
+                                            color: "#10b981",
+                                          }}
+                                        >
+                                          Bs. {cotizacion.regla_aplicada!.precio.toFixed(0)}
+                                        </Typography>
+                                        <Chip
+                                          label="Tarifa volumen"
+                                          size="small"
+                                          color="success"
+                                          sx={{ height: 18, fontSize: "0.62rem", fontWeight: 700 }}
+                                        />
+                                      </>
+                                    ) : (
+                                      <Typography
+                                        variant="subtitle1"
+                                        sx={{
+                                          fontFamily: "'Montserrat', sans-serif",
+                                          fontWeight: 900,
+                                          color: priceColor,
+                                        }}
+                                      >
+                                        Bs. {Number(curso.costo).toFixed(0)}
+                                      </Typography>
+                                    )}
+                                  </Stack>
                                 </CardContent>
                               </Card>
                             </Grid>
@@ -1106,10 +1249,9 @@ function InscripcionContent() {
                     </Box>
                   )}
 
-                  {/* STEP 1 (paquete) o STEP 0 (individual): Información del Estudiante y Tutor */}
-                  {((esPaquete && activeStep === 1) || (esIndividual && activeStep === 0)) && (
+                  {/* STEP 1: Datos del Estudiante y Tutor */}
+                  {activeStep === 1 && (
                     <Box>
-                      {/* Sección Estudiante */}
                       <Box sx={{ mb: 4 }}>
                         <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 2.5 }}>
                           <Box
@@ -1194,6 +1336,11 @@ function InscripcionContent() {
                               fullWidth
                               value={formData.ci}
                               onChange={(e) => handleChange("ci", e.target.value)}
+                              helperText={
+                                cursosPrevios > 0
+                                  ? `${cursosPrevios} curso(s) previo(s) detectado(s)`
+                                  : "Usado para acumular descuentos"
+                              }
                               sx={textFieldStyle}
                             />
                           </Grid>
@@ -1228,7 +1375,6 @@ function InscripcionContent() {
 
                       <Divider sx={{ my: 3.5 }} />
 
-                      {/* Sección Tutor */}
                       <Box>
                         <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 2.5 }}>
                           <Box
@@ -1317,8 +1463,8 @@ function InscripcionContent() {
                     </Box>
                   )}
 
-                  {/* STEP 2 (paquete) o STEP 1 (individual): Confirmación y Pago QR */}
-                  {((esPaquete && activeStep === 2) || (esIndividual && activeStep === 1)) && (
+                  {/* STEP 2: Confirmación y Pago QR */}
+                  {activeStep === 2 && (
                     <Box>
                       <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 3 }}>
                         <Box
@@ -1350,16 +1496,23 @@ function InscripcionContent() {
 
                       <Stack spacing={2.5}>
                         {/* Cursos */}
-                        {cursosSeleccionadosData.length > 0 && (
-                          <Box
-                            sx={{
-                              p: 2.5,
-                              borderRadius: "16px",
-                              border: `1px solid ${
-                                isDark ? "rgba(255,255,255,0.08)" : "rgba(1,87,155,0.12)"
-                              }`,
-                              bgcolor: isDark ? "rgba(255,255,255,0.02)" : "rgba(1,87,155,0.02)",
-                            }}
+                        <Box
+                          sx={{
+                            p: 2.5,
+                            borderRadius: "16px",
+                            border: `1px solid ${
+                              isDark ? "rgba(255,255,255,0.08)" : "rgba(1,87,155,0.12)"
+                            }`,
+                            bgcolor: isDark ? "rgba(255,255,255,0.02)" : "rgba(1,87,155,0.02)",
+                          }}
+                        >
+                          <Stack
+                            direction="row"
+                            justifyContent="space-between"
+                            alignItems="center"
+                            flexWrap="wrap"
+                            gap={1}
+                            sx={{ mb: 1.5 }}
                           >
                             <Typography
                               variant="caption"
@@ -1369,42 +1522,88 @@ function InscripcionContent() {
                                 letterSpacing: "0.08em",
                                 textTransform: "uppercase",
                                 color: isDark ? "#38bdf8" : "#01579b",
-                                display: "block",
-                                mb: 1.5,
                               }}
                             >
-                              {esPaquete ? "Cursos Seleccionados" : "Curso Seleccionado"}
+                              Cursos Seleccionados ({cursosSeleccionadosData.length})
                             </Typography>
-                            <Stack spacing={1}>
-                              {cursosSeleccionadosData.map((curso) => (
-                                <Box
-                                  key={curso.id}
-                                  sx={{
-                                    display: "flex",
-                                    justifyContent: "space-between",
-                                    alignItems: "center",
-                                    flexWrap: "wrap",
-                                    gap: 1,
-                                    py: 0.8,
-                                    borderBottom: `1px solid ${
-                                      isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)"
-                                    }`,
-                                    "&:last-of-type": { borderBottom: "none", pb: 0 },
-                                  }}
-                                >
+                            {cotizacion.regla_aplicada && (
+                              <Chip
+                                icon={<LocalOffer sx={{ fontSize: 13 }} />}
+                                label={`${cotizacion.regla_aplicada.nombre}${
+                                  cotizacion.aplico_acumulativo ? " (acumulativo)" : ""
+                                }`}
+                                size="small"
+                                color="success"
+                                sx={{ fontWeight: 700, height: 22 }}
+                              />
+                            )}
+                          </Stack>
+
+                          <Stack spacing={1}>
+                            {cursosSeleccionadosData.map((curso) => (
+                              <Box
+                                key={curso.id}
+                                sx={{
+                                  display: "flex",
+                                  justifyContent: "space-between",
+                                  alignItems: "center",
+                                  flexWrap: "wrap",
+                                  gap: 1,
+                                  py: 0.8,
+                                  borderBottom: `1px solid ${
+                                    isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)"
+                                  }`,
+                                  "&:last-of-type": { borderBottom: "none", pb: 0 },
+                                }}
+                              >
+                                <Box>
                                   <Typography variant="body2" fontWeight={700}>
                                     {curso.nombre}
                                   </Typography>
                                   <Typography variant="caption" color="text.secondary">
-                                    {curso.dias_semana} · {curso.hora_inicio} - {curso.hora_fin}
+                                    {curso.dias_semana}
+                                    {curso.hora_inicio
+                                      ? ` · ${curso.hora_inicio} - ${curso.hora_fin}`
+                                      : ""}
                                   </Typography>
                                 </Box>
-                              ))}
-                            </Stack>
-                          </Box>
-                        )}
+                                <Box sx={{ textAlign: "right" }}>
+                                  {cotizacion.regla_aplicada?.tipo_regla ===
+                                  "precio_unitario_desde" ? (
+                                    <Stack direction="row" spacing={1} alignItems="baseline">
+                                      <Typography
+                                        variant="caption"
+                                        sx={{
+                                          textDecoration: "line-through",
+                                          color: "text.secondary",
+                                        }}
+                                      >
+                                        Bs. {Number(curso.costo).toFixed(2)}
+                                      </Typography>
+                                      <Typography variant="body2" fontWeight={800} color="success.main">
+                                        Bs. {cotizacion.regla_aplicada.precio.toFixed(2)}
+                                      </Typography>
+                                    </Stack>
+                                  ) : (
+                                    <Typography variant="body2" fontWeight={700}>
+                                      Bs. {Number(curso.costo).toFixed(2)}
+                                    </Typography>
+                                  )}
+                                </Box>
+                              </Box>
+                            ))}
+                          </Stack>
 
-                        {/* Estudiante + Tutor en 2 columnas */}
+                          {cursosPrevios > 0 && (
+                            <Alert severity="success" sx={{ mt: 2, py: 0.5, borderRadius: "10px" }}>
+                              <Typography variant="caption" fontWeight={700}>
+                                Incluye conteo de {cursosPrevios} curso(s) previo(s) pagado(s) con CI {formData.ci.trim()} ({cotizacion.total_acumulado} acumulados en el periodo).
+                              </Typography>
+                            </Alert>
+                          )}
+                        </Box>
+
+                        {/* Estudiante + Tutor */}
                         <Grid container spacing={2.5}>
                           <Grid size={{ xs: 12, sm: 6 }}>
                             <Box
@@ -1524,16 +1723,35 @@ function InscripcionContent() {
                               </Typography>
                             </Box>
                           </Stack>
-                          <Typography
-                            variant="h4"
-                            sx={{
-                              fontFamily: "'Montserrat', sans-serif",
-                              fontWeight: 900,
-                              color: priceColor,
-                            }}
-                          >
-                            Bs. {Number(formData.monto_pagado || 0).toFixed(2)}
-                          </Typography>
+                          <Box sx={{ textAlign: "right" }}>
+                            {cotizacion.ahorro > 0 && (
+                              <Typography
+                                variant="caption"
+                                sx={{
+                                  textDecoration: "line-through",
+                                  color: "text.secondary",
+                                  display: "block",
+                                }}
+                              >
+                                Precio regular: Bs. {cotizacion.precio_original.toFixed(2)}
+                              </Typography>
+                            )}
+                            <Typography
+                              variant="h4"
+                              sx={{
+                                fontFamily: "'Montserrat', sans-serif",
+                                fontWeight: 900,
+                                color: priceColor,
+                              }}
+                            >
+                              Bs. {cotizacion.monto_final.toFixed(2)}
+                            </Typography>
+                            {cotizacion.ahorro > 0 && (
+                              <Typography variant="caption" fontWeight={800} color="success.main">
+                                Ahorras Bs. {cotizacion.ahorro.toFixed(2)} ({cotizacion.porcentaje_ahorro}% OFF)
+                              </Typography>
+                            )}
+                          </Box>
                         </Box>
 
                         <Alert severity="info" icon={<Info />} sx={{ borderRadius: "14px" }}>
@@ -1546,7 +1764,7 @@ function InscripcionContent() {
                 </Box>
               </Fade>
 
-              {/* Navegación inferior estilo PreInscripcion */}
+              {/* Navegación inferior */}
               <Box
                 sx={{
                   display: "flex",
@@ -1575,7 +1793,7 @@ function InscripcionContent() {
                   Anterior
                 </Button>
 
-                {activeStep < steps.length - 1 ? (
+                {activeStep < STEPS.length - 1 ? (
                   <Button
                     variant="contained"
                     endIcon={<ArrowForward />}
@@ -1597,7 +1815,11 @@ function InscripcionContent() {
                   <Button
                     variant="contained"
                     startIcon={
-                      isInscribiendo ? <CircularProgress size={20} color="inherit" /> : <QrCode2 />
+                      isInscribiendo ? (
+                        <CircularProgress size={20} color="inherit" />
+                      ) : (
+                        <QrCode2 />
+                      )
                     }
                     onClick={handleSubmit}
                     disabled={isInscribiendo}
@@ -1619,7 +1841,7 @@ function InscripcionContent() {
             </Paper>
           </Grid>
 
-          {/* Sidebar Resumen */}
+          {/* Sidebar Resumen Dinámico (Sticky) */}
           <Grid size={{ xs: 12, md: 4 }}>
             <Stack spacing={3} sx={{ position: { md: "sticky" }, top: { md: 100 } }}>
               <Paper elevation={0} sx={{ ...paperStyle, p: 3 }}>
@@ -1632,116 +1854,143 @@ function InscripcionContent() {
                     color: isDark ? "#94a3b8" : "#64748b",
                   }}
                 >
-                  {esPaquete ? "Resumen del Paquete" : "Resumen del Curso"}
+                  Tu Carrito ({cursosSeleccionadosData.length})
                 </Typography>
 
-                <Box sx={{ mt: 1, mb: 2.5 }}>
+                <Box sx={{ mt: 1, mb: 2 }}>
+                  {cotizacion.ahorro > 0 && (
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        textDecoration: "line-through",
+                        color: "text.secondary",
+                        fontWeight: 600,
+                      }}
+                    >
+                      Bs. {cotizacion.precio_original.toFixed(2)}
+                    </Typography>
+                  )}
                   <Typography
                     variant="h3"
                     sx={{
                       fontFamily: "'Montserrat', sans-serif",
                       fontWeight: 900,
-                      color: priceColor,
+                      color: cotizacion.ahorro > 0 ? "#10b981" : priceColor,
                     }}
                   >
-                    Bs. {esPaquete ? paquete?.precio : cursoIndividual?.costo}
+                    Bs. {cotizacion.monto_final.toFixed(2)}
                   </Typography>
-                  {esPaquete && paquete && (
+                  {cursosSeleccionadosData.length > 0 && (
                     <Typography variant="caption" color="text.secondary" fontWeight={600}>
-                      {paquete.cantidad_cursos} cursos · Bs.{" "}
-                      {(paquete.precio / (paquete.cantidad_cursos || 1)).toFixed(2)} c/u
+                      {cursosSeleccionadosData.length} curso(s) · Bs.{" "}
+                      {cotizacion.precio_unitario_efectivo.toFixed(2)} c/u
                     </Typography>
                   )}
                 </Box>
 
-                <Divider sx={{ mb: 2 }} />
-
-                {esIndividual && cursoData && (
-                  <List disablePadding dense>
-                    {cursoData.dias_semana && (
-                      <ListItem disablePadding sx={{ py: 0.7 }}>
-                        <ListItemIcon sx={{ minWidth: 34 }}>
-                          <CalendarMonth sx={{ fontSize: 18, color: "#0288d1" }} />
-                        </ListItemIcon>
-                        <ListItemText
-                          primary={cursoData.dias_semana}
-                          primaryTypographyProps={{ variant: "body2", fontWeight: 600 }}
-                        />
-                      </ListItem>
+                {/* Badge regla aplicada */}
+                {cotizacion.regla_aplicada && (
+                  <Alert severity="success" icon={<LocalOffer />} sx={{ mb: 2, borderRadius: "12px" }}>
+                    <Typography variant="body2" fontWeight={800}>
+                      {cotizacion.regla_aplicada.nombre}
+                      {cotizacion.aplico_acumulativo ? " (acumulativo)" : ""}
+                    </Typography>
+                    {cotizacion.ahorro > 0 && (
+                      <Typography variant="caption" fontWeight={700}>
+                        ¡Ahorras Bs. {cotizacion.ahorro.toFixed(2)}! ({cotizacion.porcentaje_ahorro}% OFF)
+                      </Typography>
                     )}
-                    {cursoData.hora_inicio && (
-                      <ListItem disablePadding sx={{ py: 0.7 }}>
-                        <ListItemIcon sx={{ minWidth: 34 }}>
-                          <AccessTime sx={{ fontSize: 18, color: "#10b981" }} />
-                        </ListItemIcon>
-                        <ListItemText
-                          primary={`${cursoData.hora_inicio} - ${cursoData.hora_fin}`}
-                          primaryTypographyProps={{ variant: "body2", fontWeight: 600 }}
-                        />
-                      </ListItem>
-                    )}
-                    <ListItem disablePadding sx={{ py: 0.7 }}>
-                      <ListItemIcon sx={{ minWidth: 34 }}>
-                        <EventSeat sx={{ fontSize: 18, color: "#f59e0b" }} />
-                      </ListItemIcon>
-                      <ListItemText
-                        primary={`${cursoData.cupos_disponibles} de ${cursoData.cupos_totales} cupos`}
-                        primaryTypographyProps={{ variant: "body2", fontWeight: 600 }}
-                      />
-                    </ListItem>
-                    {cursoData.aula && (
-                      <ListItem disablePadding sx={{ py: 0.7 }}>
-                        <ListItemIcon sx={{ minWidth: 34 }}>
-                          <LocationOn sx={{ fontSize: 18, color: "#ef4444" }} />
-                        </ListItemIcon>
-                        <ListItemText
-                          primary={`Aula: ${cursoData.aula}`}
-                          primaryTypographyProps={{ variant: "body2", fontWeight: 600 }}
-                        />
-                      </ListItem>
-                    )}
-                  </List>
+                  </Alert>
                 )}
 
-                {esPaquete &&
-                  paquete &&
-                  (() => {
-                    const precioReferencia =
-                      cursosSeleccionadosData.length === paquete.cantidad_cursos
-                        ? cursosSeleccionadosData.reduce(
-                            (acc, c) => acc + Number(c.costo || 0),
-                            0
-                          )
-                        : cursos.length > 0
-                        ? (cursos.reduce((acc, c) => acc + Number(c.costo || 0), 0) /
-                            cursos.length) *
-                          paquete.cantidad_cursos
-                        : 0;
-                    const ahorro = precioReferencia - Number(paquete.precio);
-                    if (precioReferencia <= 0 || ahorro <= 0.01) return null;
-                    const porcentaje = ((ahorro / precioReferencia) * 100).toFixed(0);
-                    return (
-                      <Alert severity="success" icon={<LocalOffer />} sx={{ borderRadius: "12px" }}>
-                        <Typography variant="body2" fontWeight={700}>
-                          ¡Ahorras Bs. {ahorro.toFixed(2)}! ({porcentaje}% OFF)
-                        </Typography>
-                      </Alert>
-                    );
-                  })()}
+                {/* Badge cursos previos */}
+                {cursosPrevios > 0 && (
+                  <Chip
+                    label={`${cursosPrevios} curso(s) previo(s) por CI`}
+                    color="info"
+                    size="small"
+                    variant="outlined"
+                    sx={{ mb: 2, fontWeight: 700, width: "100%" }}
+                  />
+                )}
 
-                {esIndividual && cursoData?.requisitos && (
-                  <>
-                    <Divider sx={{ my: 2 }} />
-                    <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.8 }}>
-                      <Description sx={{ color: "#0288d1", fontSize: 18 }} />
-                      <Typography variant="caption" fontWeight={700}>
-                        Requisitos
-                      </Typography>
-                    </Stack>
-                    <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.6 }}>
-                      {cursoData.requisitos}
+                {/* Banner siguiente nivel */}
+                {cotizacion.siguiente_nivel && (
+                  <Box
+                    sx={{
+                      p: 1.8,
+                      mb: 2,
+                      borderRadius: "12px",
+                      bgcolor: isDark
+                        ? "rgba(250, 204, 21, 0.08)"
+                        : "rgba(245, 158, 11, 0.08)",
+                      border: `1px solid ${alpha("#f59e0b", 0.35)}`,
+                    }}
+                  >
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        fontFamily: "'Montserrat', sans-serif",
+                        fontWeight: 700,
+                        color: isDark ? "#facc15" : "#b45309",
+                        display: "block",
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      ✨ Agrega <strong>{cotizacion.siguiente_nivel.faltan_cursos}</strong> curso
+                      {cotizacion.siguiente_nivel.faltan_cursos > 1 ? "s" : ""} más y{" "}
+                      {cotizacion.siguiente_nivel.tipo_regla === "precio_unitario_desde"
+                        ? `todos bajarán a Bs. ${cotizacion.siguiente_nivel.precio_objetivo.toFixed(2)} c/u`
+                        : `lleva ${cotizacion.siguiente_nivel.cantidad_cursos} por Bs. ${cotizacion.siguiente_nivel.precio_objetivo.toFixed(2)}`}
+                      .
                     </Typography>
-                  </>
+                  </Box>
+                )}
+
+                <Divider sx={{ my: 2 }} />
+
+                {/* Lista de cursos en carrito con botón para quitar */}
+                {cursosSeleccionadosData.length === 0 ? (
+                  <Typography variant="body2" color="text.secondary" sx={{ textAlign: "center", py: 2 }}>
+                    Aún no agregaste cursos. Selecciona al menos uno para comenzar.
+                  </Typography>
+                ) : (
+                  <Stack spacing={1}>
+                    {cursosSeleccionadosData.map((curso) => (
+                      <Box
+                        key={curso.id}
+                        sx={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 1,
+                          p: 1.2,
+                          borderRadius: "10px",
+                          bgcolor: isDark ? "rgba(255,255,255,0.04)" : "rgba(1,87,155,0.04)",
+                        }}
+                      >
+                        <Box sx={{ minWidth: 0, flex: 1 }}>
+                          <Typography variant="body2" fontWeight={700} noWrap>
+                            {curso.nombre}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            {cotizacion.regla_aplicada?.tipo_regla === "precio_unitario_desde"
+                              ? `Bs. ${cotizacion.regla_aplicada.precio.toFixed(0)} (antes Bs. ${Number(curso.costo).toFixed(0)})`
+                              : `Bs. ${Number(curso.costo).toFixed(0)}`}
+                          </Typography>
+                        </Box>
+                        <Tooltip title="Quitar curso">
+                          <IconButton
+                            size="small"
+                            onClick={() => handleCursoToggle(curso.id)}
+                            sx={{ color: "text.secondary" }}
+                          >
+                            <Close fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      </Box>
+                    ))}
+                  </Stack>
                 )}
               </Paper>
 
@@ -1751,7 +2000,9 @@ function InscripcionContent() {
                 sx={{
                   ...paperStyle,
                   p: 2.5,
-                  border: `1.5px dashed ${isDark ? "rgba(250, 204, 21, 0.45)" : "rgba(1, 87, 155, 0.3)"}`,
+                  border: `1.5px dashed ${
+                    isDark ? "rgba(250, 204, 21, 0.45)" : "rgba(1, 87, 155, 0.3)"
+                  }`,
                   bgcolor: isDark ? "rgba(250, 204, 21, 0.05)" : "rgba(1, 87, 155, 0.03)",
                 }}
               >
@@ -1778,7 +2029,11 @@ function InscripcionContent() {
                     >
                       Pago con QR al finalizar
                     </Typography>
-                    <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.5, display: "block" }}>
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{ lineHeight: 1.5, display: "block" }}
+                    >
                       Al completar el último paso, se generará automáticamente tu código QR de Banco BISA (SIP) para realizar el pago.
                     </Typography>
                   </Box>
@@ -1795,7 +2050,14 @@ function InscripcionContent() {
                 </Typography>
                 <Stack spacing={1.5}>
                   <Stack direction="row" alignItems="center" spacing={1.5}>
-                    <Avatar sx={{ bgcolor: alpha("#10b981", 0.14), color: "#10b981", width: 36, height: 36 }}>
+                    <Avatar
+                      sx={{
+                        bgcolor: alpha("#10b981", 0.14),
+                        color: "#10b981",
+                        width: 36,
+                        height: 36,
+                      }}
+                    >
                       <Phone sx={{ fontSize: 18 }} />
                     </Avatar>
                     <Box>

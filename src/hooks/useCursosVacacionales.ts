@@ -25,6 +25,7 @@ import {
   InscripcionGrupalResponse,
   InscripcionVacacionalUpdate,
   EstadoQRVacacionalResponse,
+  CotizacionVacacional,
 } from '@/types/cursoVacacionalTypes';
 
 // =============================================
@@ -635,6 +636,50 @@ export const useInscripcionesVacacionales = (filters?: InscripcionVacacionalFilt
     isEliminando: eliminarMutation.isPending,
     actualizar: actualizarMutation.mutate,
     isUpdating: actualizarMutation.isPending,
+  };
+};
+
+// =============================================
+// HOOK: Cotización Dinámica (acumulativa por CI)
+// =============================================
+export const useCotizacionVacacional = ({
+  cursos,
+  periodo_vacacional_id,
+  ci,
+  esPublico = true,
+  enabled = true,
+}: {
+  cursos: number[];
+  periodo_vacacional_id?: number | null;
+  ci?: string | null;
+  esPublico?: boolean;
+  enabled?: boolean;
+}) => {
+  const cursosOrdenados = [...cursos].sort((a, b) => a - b);
+  const ciLimpio = (ci || '').trim();
+  const puedeConsultar = enabled && !!periodo_vacacional_id && (cursosOrdenados.length > 0 || ciLimpio.length >= 5);
+
+  const { data: cotizacion, isLoading, isFetching, error } = useQuery<CotizacionVacacional>({
+    queryKey: ['cotizacion-vacacional', esPublico ? 'pub' : 'adm', periodo_vacacional_id, cursosOrdenados.join(','), ciLimpio.toUpperCase()],
+    queryFn: () => {
+      const payload = {
+        cursos: cursosOrdenados,
+        periodo_vacacional_id: periodo_vacacional_id || undefined,
+        ci: ciLimpio || undefined,
+      };
+      return esPublico
+        ? cursoVacacionalService.inscripciones.cotizarPublico(payload)
+        : cursoVacacionalService.inscripciones.cotizarAdmin(payload);
+    },
+    enabled: puedeConsultar,
+    placeholderData: (prev) => prev,
+    staleTime: 1000 * 30,
+  });
+
+  return {
+    cotizacion: cotizacion || null,
+    isLoading: isLoading || isFetching,
+    error,
   };
 };
 

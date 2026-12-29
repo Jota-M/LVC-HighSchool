@@ -159,10 +159,10 @@ export const PaquetesTable: React.FC<PaquetesTableProps> = ({
                 bgcolor: isDark ? alpha('#facc15', 0.08) : alpha('#0288d1', 0.08),
               }}
             >
-              <TableCell sx={{ fontWeight: 700 }}>Paquete</TableCell>
+              <TableCell sx={{ fontWeight: 700 }}>Paquete / Tarifa</TableCell>
               <TableCell sx={{ fontWeight: 700 }}>Periodo</TableCell>
-              <TableCell sx={{ fontWeight: 700 }} align="center">Cursos Incluidos</TableCell>
-              <TableCell sx={{ fontWeight: 700 }} align="right">Precio Total</TableCell>
+              <TableCell sx={{ fontWeight: 700 }} align="center">Tipo / Cursos</TableCell>
+              <TableCell sx={{ fontWeight: 700 }} align="right">Precio</TableCell>
               <TableCell sx={{ fontWeight: 700 }} align="right">Precio / Curso</TableCell>
               <TableCell sx={{ fontWeight: 700 }} align="center">Inscripciones</TableCell>
               <TableCell sx={{ fontWeight: 700 }} align="center">Estado</TableCell>
@@ -194,8 +194,11 @@ export const PaquetesTable: React.FC<PaquetesTableProps> = ({
               </TableRow>
             ) : (
               paquetes.map((paquete) => {
+                const esVolumen = paquete.tipo_regla === 'precio_unitario_desde';
                 const precioNum = Number(paquete.precio);
-                const precioPorCurso = paquete.cantidad_cursos > 0
+                const precioPorCurso = esVolumen
+                  ? precioNum
+                  : paquete.cantidad_cursos > 0
                   ? precioNum / paquete.cantidad_cursos
                   : precioNum;
 
@@ -233,27 +236,51 @@ export const PaquetesTable: React.FC<PaquetesTableProps> = ({
                     </TableCell>
 
                     <TableCell align="center">
-                      <Chip
-                        icon={<School sx={{ fontSize: 16 }} />}
-                        label={`${paquete.cantidad_cursos} ${paquete.cantidad_cursos === 1 ? 'curso' : 'cursos'}`}
-                        size="small"
-                        sx={{
-                          bgcolor: alpha('#3b82f6', 0.1),
-                          color: '#3b82f6',
-                          fontWeight: 600,
-                          '& .MuiChip-icon': { color: '#3b82f6' },
-                        }}
-                      />
+                      <Stack spacing={0.5} alignItems="center">
+                        <Chip
+                          icon={esVolumen ? <LocalOffer sx={{ fontSize: 14 }} /> : <School sx={{ fontSize: 14 }} />}
+                          label={
+                            esVolumen
+                              ? `Desde ${paquete.cantidad_cursos}+ cursos`
+                              : `Pack ×${paquete.cantidad_cursos}`
+                          }
+                          size="small"
+                          sx={{
+                            bgcolor: alpha(esVolumen ? '#8b5cf6' : '#3b82f6', 0.12),
+                            color: esVolumen ? (isDark ? '#c4b5fd' : '#6d28d9') : '#3b82f6',
+                            fontWeight: 700,
+                            '& .MuiChip-icon': {
+                              color: esVolumen ? (isDark ? '#c4b5fd' : '#6d28d9') : '#3b82f6',
+                            },
+                          }}
+                        />
+                        {esVolumen && (
+                          <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.68rem' }}>
+                            Acumulable por CI
+                          </Typography>
+                        )}
+                      </Stack>
                     </TableCell>
 
                     <TableCell align="right">
-                      <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#10b981' }}>
-                        Bs. {precioNum.toFixed(2)}
-                      </Typography>
+                      {esVolumen ? (
+                        <Box>
+                          <Typography variant="subtitle2" sx={{ fontWeight: 800, color: isDark ? '#c4b5fd' : '#6d28d9' }}>
+                            Bs. {precioNum.toFixed(2)} / curso
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            desde Bs. {(precioNum * paquete.cantidad_cursos).toFixed(2)}
+                          </Typography>
+                        </Box>
+                      ) : (
+                        <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#10b981' }}>
+                          Bs. {precioNum.toFixed(2)}
+                        </Typography>
+                      )}
                     </TableCell>
 
                     <TableCell align="right">
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" color="text.secondary" sx={{ fontWeight: esVolumen ? 700 : 400 }}>
                         Bs. {precioPorCurso.toFixed(2)}
                       </Typography>
                     </TableCell>

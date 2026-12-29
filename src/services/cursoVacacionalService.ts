@@ -24,6 +24,8 @@ import {
   InscripcionVacacionalUpdate,
   EstadoQRVacacionalResponse,
   QRVacacionalData,
+  CotizacionVacacional,
+  CotizacionVacacionalRequest,
 } from '@/types/cursoVacacionalTypes';
 
 // =============================================
@@ -45,6 +47,7 @@ export const paquetesVacacionalesService = {
     if (filters.periodo_vacacional_id) {
       params.append('periodo_vacacional_id', filters.periodo_vacacional_id.toString());
     }
+    if (filters.tipo_regla) params.append('tipo_regla', filters.tipo_regla);
     if (filters.search) params.append('search', filters.search);
     if (filters.activo !== undefined) params.append('activo', filters.activo.toString());
 
@@ -256,6 +259,16 @@ export const cursosVacacionalesService = {
 // INSCRIPCIONES (SIP QR + EFECTIVO)
 // =============================================
 export const inscripcionesVacacionalesService = {
+  async cotizarPublico(data: CotizacionVacacionalRequest): Promise<CotizacionVacacional> {
+    const response = await api.post('/cursos-vacacionales/publico/cotizar', data);
+    return response.data.data;
+  },
+
+  async cotizarAdmin(data: CotizacionVacacionalRequest): Promise<CotizacionVacacional> {
+    const response = await api.post('/cursos-vacacionales/cotizar', data);
+    return response.data.data;
+  },
+
   async inscribirPublico(data: FormInscripcionPublica): Promise<InscripcionGrupalResponse> {
     if (!data.cursos || !Array.isArray(data.cursos) || data.cursos.length === 0) {
       throw new Error('Debe seleccionar al menos un curso');

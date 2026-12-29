@@ -20,7 +20,11 @@ import {
   alpha,
 } from '@mui/material';
 import { usePaquetesVacacionalesAdmin, usePeriodosVacacionales } from '@/hooks/useCursosVacacionales';
-import { PaqueteVacacional, PaqueteVacacionalCreate } from '@/types/cursoVacacionalTypes';
+import {
+  PaqueteVacacional,
+  PaqueteVacacionalCreate,
+  TipoReglaPaquete,
+} from '@/types/cursoVacacionalTypes';
 
 interface PaqueteFormModalProps {
   open: boolean;
@@ -47,6 +51,7 @@ export const PaqueteFormModal: React.FC<PaqueteFormModalProps> = ({
 
   const [periodoVacacionalId, setPeriodoVacacionalId] = useState<number | ''>('');
   const [nombre, setNombre] = useState('');
+  const [tipoRegla, setTipoRegla] = useState<TipoReglaPaquete>('paquete_fijo');
   const [cantidadCursos, setCantidadCursos] = useState<number | ''>(1);
   const [precio, setPrecio] = useState<number | ''>('');
   const [descripcion, setDescripcion] = useState('');
@@ -58,6 +63,7 @@ export const PaqueteFormModal: React.FC<PaqueteFormModalProps> = ({
       if (paquete) {
         setPeriodoVacacionalId(paquete.periodo_vacacional_id ?? '');
         setNombre(paquete.nombre);
+        setTipoRegla(paquete.tipo_regla || 'paquete_fijo');
         setCantidadCursos(paquete.cantidad_cursos);
         setPrecio(Number(paquete.precio));
         setDescripcion(paquete.descripcion || '');
@@ -66,6 +72,7 @@ export const PaqueteFormModal: React.FC<PaqueteFormModalProps> = ({
         const periodoActivo = periodos.find((p) => p.activo);
         setPeriodoVacacionalId(periodoActivo?.id ?? '');
         setNombre('');
+        setTipoRegla('paquete_fijo');
         setCantidadCursos(1);
         setPrecio('');
         setDescripcion('');
@@ -105,6 +112,7 @@ export const PaqueteFormModal: React.FC<PaqueteFormModalProps> = ({
     const payload: PaqueteVacacionalCreate = {
       periodo_vacacional_id: Number(periodoVacacionalId),
       nombre: nombre.trim(),
+      tipo_regla: tipoRegla,
       cantidad_cursos: Number(cantidadCursos),
       precio: Number(precio),
       descripcion: descripcion.trim() || undefined,
@@ -122,9 +130,14 @@ export const PaqueteFormModal: React.FC<PaqueteFormModalProps> = ({
   };
 
   const isLoading = isCreating || isUpdating;
+  const esVolumen = tipoRegla === 'precio_unitario_desde';
+  const cantNum = cantidadCursos !== '' ? Number(cantidadCursos) : 0;
+  const precioNum = precio !== '' ? Number(precio) : -1;
   const precioPorCurso =
-    cantidadCursos && Number(cantidadCursos) > 0 && precio !== '' && Number(precio) >= 0
-      ? (Number(precio) / Number(cantidadCursos)).toFixed(2)
+    cantNum > 0 && precioNum >= 0
+      ? esVolumen
+        ? precioNum.toFixed(2)
+        : (precioNum / cantNum).toFixed(2)
       : null;
 
   return (
@@ -144,10 +157,10 @@ export const PaqueteFormModal: React.FC<PaqueteFormModalProps> = ({
       <form onSubmit={handleSubmit}>
         <DialogTitle sx={{ pb: 1 }}>
           <Typography variant="h5" sx={{ fontWeight: 700 }}>
-            {paquete ? 'Editar Paquete' : 'Nuevo Paquete Vacacional'}
+            {paquete ? 'Editar Paquete / Tarifa' : 'Nuevo Paquete o Tarifa'}
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Define la cantidad de cursos y el precio promocional del paquete
+            Define paquetes fijos o tarifas rebajadas por volumen acumulables en el periodo
           </Typography>
         </DialogTitle>
 
@@ -175,9 +188,33 @@ export const PaqueteFormModal: React.FC<PaqueteFormModalProps> = ({
 
             <Grid size={{ xs: 12 }}>
               <TextField
+                select
                 fullWidth
-                label="Nombre del Paquete *"
-                placeholder="Ej: Paquete 3 Cursos"
+                label="Tipo de Regla *"
+                value={tipoRegla}
+                onChange={(e) => setTipoRegla(e.target.value as TipoReglaPaquete)}
+                helperText={
+                  esVolumen
+                    ? 'A partir de N cursos acumulados (por CI en el periodo), cada curso nuevo cobra este precio unitario.'
+                    : 'Precio total fijo cuando el estudiante inscribe exactamente N cursos en una misma operación.'
+                }
+              >
+                <MenuItem value="paquete_fijo">
+                  Paquete fijo (cantidad exacta de cursos)
+                </MenuItem>
+                <MenuItem value="precio_unitario_desde">
+                  Tarifa por volumen (desde N cursos, precio por cada curso)
+                </MenuItem>
+              </TextField>
+            </Grid>
+
+            <Grid size={{ xs: 12 }}>
+              <TextField
+                fullWidth
+                label="Nombre del Paquete / Tarifa *"
+                placeholder={
+                  esVolumen ? 'Ej: Tarifa Especial 4+ Cursos' : 'Ej: Paquete 3 Cursos'
+                }
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
                 error={!!errors.nombre}
@@ -189,11 +226,14 @@ export const PaqueteFormModal: React.FC<PaqueteFormModalProps> = ({
               <TextField
                 fullWidth
                 type="number"
-                label="Cantidad de Cursos *"
+                label={esVolumen ? 'A partir de cuántos cursos *' : 'Cantidad de Cursos *'}
                 value={cantidadCursos}
                 onChange={(e) => setCantidadCursos(e.target.value === '' ? '' : parseInt(e.target.value, 10))}
                 error={!!errors.cantidad_cursos}
-                helperText={errors.cantidad_cursos}
+                helperText={
+                  errors.cantidad_cursos ||
+                  (esVolumen ? 'Ej: 4 (aplica desde el 4to curso acumulado)' : undefined)
+                }
                 inputProps={{ min: 1, step: 1 }}
               />
             </Grid>
@@ -202,7 +242,7 @@ export const PaqueteFormModal: React.FC<PaqueteFormModalProps> = ({
               <TextField
                 fullWidth
                 type="number"
-                label="Precio Total *"
+                label={esVolumen ? 'Precio por cada curso *' : 'Precio Total del Paquete *'}
                 value={precio}
                 onChange={(e) => setPrecio(e.target.value === '' ? '' : parseFloat(e.target.value))}
                 error={!!errors.precio}
@@ -218,15 +258,33 @@ export const PaqueteFormModal: React.FC<PaqueteFormModalProps> = ({
               <Grid size={{ xs: 12 }}>
                 <Box
                   sx={{
-                    p: 1.5,
+                    p: 1.8,
                     borderRadius: '12px',
-                    bgcolor: isDark ? alpha('#10b981', 0.1) : alpha('#10b981', 0.08),
-                    border: `1px solid ${alpha('#10b981', 0.3)}`,
+                    bgcolor: isDark
+                      ? alpha(esVolumen ? '#8b5cf6' : '#10b981', 0.12)
+                      : alpha(esVolumen ? '#8b5cf6' : '#10b981', 0.08),
+                    border: `1px solid ${alpha(esVolumen ? '#8b5cf6' : '#10b981', 0.35)}`,
                   }}
                 >
-                  <Typography variant="body2" sx={{ color: '#10b981', fontWeight: 600 }}>
-                    Precio equivalente por curso: Bs. {precioPorCurso}
-                  </Typography>
+                  {esVolumen ? (
+                    <Box>
+                      <Typography variant="body2" sx={{ color: isDark ? '#c4b5fd' : '#6d28d9', fontWeight: 700, mb: 0.5 }}>
+                        Vista previa — Tarifa por volumen (Bs. {precioNum.toFixed(2)} c/u desde {cantNum} cursos)
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" display="block">
+                        • {cantNum} cursos = Bs. {(precioNum * cantNum).toFixed(2)} &nbsp;|&nbsp; {cantNum + 1} cursos = Bs. {(precioNum * (cantNum + 1)).toFixed(2)}
+                      </Typography>
+                      {cantNum > 1 && (
+                        <Typography variant="caption" color="text.secondary" display="block">
+                          • Acumulativo: si ya tiene {cantNum - 1} previos (pagados por CI) y suma 1 nuevo = Bs. {precioNum.toFixed(2)}
+                        </Typography>
+                      )}
+                    </Box>
+                  ) : (
+                    <Typography variant="body2" sx={{ color: '#10b981', fontWeight: 600 }}>
+                      Precio equivalente por curso: Bs. {precioPorCurso}
+                    </Typography>
+                  )}
                 </Box>
               </Grid>
             )}

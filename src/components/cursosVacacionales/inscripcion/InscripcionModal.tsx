@@ -46,18 +46,25 @@ import {
   QrCode2,
   Refresh,
   Download,
+  LocalOffer,
+  Badge,
 } from '@mui/icons-material';
 import { keyframes } from '@mui/system';
 
 import {
   useCursosVacacionales,
-  usePaquetesVacacionales,
+  usePaquetesVacacionalesAdmin,
+  usePeriodosVacacionales,
   usePeriodoActivo,
   useInscripcionesVacacionales,
   useEstadoQRVacacional,
+  useCotizacionVacacional,
 } from '@/hooks/useCursosVacacionales';
 import { InscripcionGrupalResponse } from '@/types/cursoVacacionalTypes';
-import { verificarCruceHorarioCursos } from '@/utils/cursoVacacionalHelpers';
+import {
+  verificarCruceHorarioCursos,
+  calcularCotizacionLocal,
+} from '@/utils/cursoVacacionalHelpers';
 
 const fadeIn = keyframes`
   from { opacity: 0; transform: translateY(10px); }
@@ -77,27 +84,60 @@ export default function InscripcionFormModal({
   const isDark = theme.palette.mode === 'dark';
 
   // ✅ HOOKS CON DATOS REALES DE LA BD
-  const { periodo, isLoading: loadingPeriodo } = usePeriodoActivo();
-  const { paquetes, isLoading: loadingPaquetes } = usePaquetesVacacionales(
-    periodo?.id ? { periodo_vacacional_id: periodo.id } : undefined,
-    { enabled: !!periodo?.id }
+  const { periodo: periodoPublicoActivo, isLoading: loadingPeriodoActivo } = usePeriodoActivo();
+  const { periodos: periodosActivos, isLoading: loadingPeriodos } = usePeriodosVacacionales({
+    activo: true,
+    limit: 100,
+  });
+
+  // Estados
+  const [activeStep, setActiveStep] = useState(0);
+  const [periodoSeleccionadoId, setPeriodoSeleccionadoId] = useState<number | null>(null);
+  const [cursosSeleccionados, setCursosSeleccionados] = useState<number[]>([]);
+  const [ciDebounced, setCiDebounced] = useState('');
+  const [metodoPago, setMetodoPago] = useState<'efectivo' | 'qr'>('efectivo');
+  const [qrGenerado, setQrGenerado] = useState<InscripcionGrupalResponse | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [expandedCurso, setExpandedCurso] = useState<number | null>(null);
+
+  const periodoEfectivoId =
+    periodoSeleccionadoId ??
+    periodoPublicoActivo?.id ??
+    periodosActivos[0]?.id ??
+    null;
+
+  const periodoActual =
+    periodosActivos.find((p) => p.id === periodoEfectivoId) ||
+    periodoPublicoActivo ||
+    null;
+
+  const { paquetes, isLoading: loadingPaquetes } = usePaquetesVacacionalesAdmin(
+    periodoEfectivoId
+      ? { periodo_vacacional_id: periodoEfectivoId, activo: true }
+      : { activo: true }
   );
-  const { cursos, isLoading: loadingCursos } = useCursosVacacionales({
-    periodo_vacacional_id: periodo?.id,
+  const {
+    cursos,
+    isLoading: loadingCursos,
+    actualizarFiltros: actualizarFiltrosCursos,
+  } = useCursosVacacionales({
+    periodo_vacacional_id: periodoEfectivoId || undefined,
     activo: true,
     con_cupos: true,
     limit: 100,
   });
   const { inscribirAsync, isInscribiendo } = useInscripcionesVacacionales();
 
-  // Estados
-  const [activeStep, setActiveStep] = useState(0);
-  const [cursosSeleccionados, setCursosSeleccionados] = useState<number[]>([]);
-  const [paqueteSeleccionado, setPaqueteSeleccionado] = useState<number | null>(null);
-  const [metodoPago, setMetodoPago] = useState<'efectivo' | 'qr'>('efectivo');
-  const [qrGenerado, setQrGenerado] = useState<InscripcionGrupalResponse | null>(null);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [expandedCurso, setExpandedCurso] = useState<number | null>(null);
+  useEffect(() => {
+    if (periodoEfectivoId) {
+      actualizarFiltrosCursos({
+        periodo_vacacional_id: periodoEfectivoId,
+        activo: true,
+        con_cupos: true,
+        limit: 100,
+      });
+    }
+  }, [periodoEfectivoId, actualizarFiltrosCursos]);
 
   const { estadoQR, refetch: refetchQR } = useEstadoQRVacacional(
     qrGenerado?.codigo_grupo || null,
@@ -127,7 +167,35 @@ export default function InscripcionFormModal({
     observaciones: '',
   });
 
-  // Steps (ahora son 3 en vez de 4)
+  // Debounce de CI para consultar cursos previos pagados del estudiante en el periodo
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setCiDebounced(formData.ci.trim());
+    }, 400);
+    return () => clearTimeout(t);
+  }, [formData.ci]);
+
+  const { cotizacion: cotizacionServidor, isLoading: loadingCotizacion } = useCotizacionVacacional({
+    cursos: cursosSeleccionados,
+    periodo_vacacional_id: periodoEfectivoId,
+    ci: ciDebounced,
+    esPublico: false,
+    enabled: open && !!periodoEfectivoId,
+  });
+
+  const cursosSeleccionadosData = cursos.filter((c) => cursosSeleccionados.includes(c.id));
+  const paquetesPeriodo = paquetes.filter(
+    (p) => p.activo !== false && (!periodoEfectivoId || p.periodo_vacacional_id === periodoEfectivoId)
+  );
+  const cursosPrevios = cotizacionServidor?.cursos_previos ?? 0;
+
+  const cotizacion = calcularCotizacionLocal({
+    cursosSeleccionados: cursosSeleccionadosData,
+    reglas: paquetesPeriodo,
+    cursosPrevios,
+  });
+
+  // Steps
   const steps = ['Seleccionar Cursos', 'Datos del Estudiante y Tutor', 'Confirmar y Pagar'];
 
   // Resetear form al cerrar
@@ -135,8 +203,9 @@ export default function InscripcionFormModal({
     if (!open) {
       setTimeout(() => {
         setActiveStep(0);
+        setPeriodoSeleccionadoId(null);
         setCursosSeleccionados([]);
-        setPaqueteSeleccionado(null);
+        setCiDebounced('');
         setMetodoPago('efectivo');
         setQrGenerado(null);
         setFormData({
@@ -161,28 +230,13 @@ export default function InscripcionFormModal({
     }
   }, [open]);
 
-  // Actualizar monto según selección
+  // Sincronizar monto_pagado con cotización dinámica
   useEffect(() => {
-    if (paqueteSeleccionado) {
-      const paquete = paquetes.find((p) => p.id === paqueteSeleccionado);
-      if (paquete) {
-        setFormData((prev) => ({ ...prev, monto_pagado: Number(paquete.precio) }));
-      }
-    } else if (cursosSeleccionados.length === 1) {
-      const curso = cursos.find((c) => c.id === cursosSeleccionados[0]);
-      if (curso) {
-        setFormData((prev) => ({ ...prev, monto_pagado: Number(curso.costo) }));
-      }
-    } else if (cursosSeleccionados.length > 1) {
-      const total = cursosSeleccionados.reduce((sum, id) => {
-        const curso = cursos.find((c) => c.id === id);
-        return sum + (Number(curso?.costo) || 0);
-      }, 0);
-      setFormData((prev) => ({ ...prev, monto_pagado: Number(total) }));
-    } else {
-      setFormData((prev) => ({ ...prev, monto_pagado: 0 }));
-    }
-  }, [cursosSeleccionados, paqueteSeleccionado, cursos, paquetes]);
+    setFormData((prev) => ({
+      ...prev,
+      monto_pagado: cotizacion.monto_final,
+    }));
+  }, [cotizacion.monto_final]);
 
   const handleChange = (field: string, value: any) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -191,18 +245,17 @@ export default function InscripcionFormModal({
     }
   };
 
+  const handleCambiarPeriodo = (nuevoPeriodoId: number) => {
+    setPeriodoSeleccionadoId(nuevoPeriodoId);
+    setCursosSeleccionados([]);
+    setErrors((prev) => ({ ...prev, cursos: '' }));
+  };
+
   const handleCursoToggle = (cursoId: number) => {
     if (cursosSeleccionados.includes(cursoId)) {
       setCursosSeleccionados((prev) => prev.filter((id) => id !== cursoId));
       setErrors((prev) => ({ ...prev, cursos: '' }));
       return;
-    }
-
-    if (paqueteSeleccionado) {
-      const paquete = paquetes.find((p) => p.id === paqueteSeleccionado);
-      if (paquete && cursosSeleccionados.length >= paquete.cantidad_cursos) {
-        return;
-      }
     }
 
     const cursoNuevo = cursos.find((c) => c.id === cursoId);
@@ -225,23 +278,12 @@ export default function InscripcionFormModal({
     setCursosSeleccionados((prev) => [...prev, cursoId]);
   };
 
-  const handlePaqueteSelect = (paqueteId: number | null) => {
-    setPaqueteSeleccionado(paqueteId);
-    setCursosSeleccionados([]);
-  };
-
   const validateStep = (step: number): boolean => {
     const newErrors: Record<string, string> = {};
 
     if (step === 0) {
       if (cursosSeleccionados.length === 0) {
         newErrors.cursos = 'Debes seleccionar al menos un curso';
-      }
-      if (paqueteSeleccionado) {
-        const paquete = paquetes.find((p) => p.id === paqueteSeleccionado);
-        if (paquete && cursosSeleccionados.length !== paquete.cantidad_cursos) {
-          newErrors.cursos = `Debes seleccionar exactamente ${paquete.cantidad_cursos} cursos para este paquete`;
-        }
       }
     }
 
@@ -256,7 +298,7 @@ export default function InscripcionFormModal({
     }
 
     if (step === 2) {
-      if (!formData.monto_pagado || formData.monto_pagado <= 0)
+      if (!cotizacion.monto_final || cotizacion.monto_final <= 0)
         newErrors.monto_pagado = 'Monto inválido';
     }
 
@@ -280,12 +322,11 @@ export default function InscripcionFormModal({
     try {
       const resp = await inscribirAsync({
         cursos: cursosSeleccionados,
-        paquete_id: paqueteSeleccionado || undefined,
         nombres: formData.nombres,
         apellido_paterno: formData.apellido_paterno,
         apellido_materno: formData.apellido_materno || undefined,
         fecha_nacimiento: formData.fecha_nacimiento,
-        ci: formData.ci || undefined,
+        ci: formData.ci.trim() || undefined,
         genero: formData.genero as any,
         telefono: formData.telefono || undefined,
         email: formData.email || undefined,
@@ -293,7 +334,7 @@ export default function InscripcionFormModal({
         ci_tutor: formData.ci_tutor || undefined,
         telefono_tutor: formData.telefono_tutor,
         parentesco_tutor: formData.parentesco_tutor || undefined,
-        monto_pagado: Number(formData.monto_pagado) || 0,
+        monto_pagado: Number(cotizacion.monto_final) || 0,
         metodo_pago: metodoPago,
         observaciones: formData.observaciones || undefined,
         observaciones_pago: formData.observaciones_pago || undefined,
@@ -308,8 +349,6 @@ export default function InscripcionFormModal({
       console.error('Error al inscribir:', error);
     }
   };
-
-  const cursosSeleccionadosData = cursos.filter((c) => cursosSeleccionados.includes(c.id));
 
   const textFieldStyle = {
     '& .MuiOutlinedInput-root': {
@@ -336,7 +375,7 @@ export default function InscripcionFormModal({
   };
 
   // ✅ LOADING STATES
-  if (loadingPeriodo || loadingPaquetes || loadingCursos) {
+  if (loadingPeriodoActivo || loadingPeriodos || loadingPaquetes) {
     return (
       <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth>
         <DialogContent sx={{ p: 8, textAlign: 'center' }}>
@@ -349,8 +388,8 @@ export default function InscripcionFormModal({
     );
   }
 
-  // ✅ VALIDACIÓN: Sin periodo activo
-  if (!periodo) {
+  // ✅ VALIDACIÓN: Sin periodos activos
+  if (!periodoActual && periodosActivos.length === 0) {
     return (
       <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
         <DialogContent sx={{ p: 4, textAlign: 'center' }}>
@@ -359,29 +398,7 @@ export default function InscripcionFormModal({
             No hay periodo activo
           </Typography>
           <Typography color="text.secondary">
-            Actualmente no hay un periodo vacacional disponible para inscripciones.
-          </Typography>
-        </DialogContent>
-        <DialogActions sx={{ p: 3 }}>
-          <Button onClick={onClose} variant="contained" sx={{ borderRadius: 2 }}>
-            Cerrar
-          </Button>
-        </DialogActions>
-      </Dialog>
-    );
-  }
-
-  // ✅ VALIDACIÓN: Sin cursos disponibles
-  if (cursos.length === 0) {
-    return (
-      <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-        <DialogContent sx={{ p: 4, textAlign: 'center' }}>
-          <School sx={{ fontSize: 80, color: 'warning.main', mb: 2 }} />
-          <Typography variant="h6" sx={{ mb: 2, fontWeight: 700 }}>
-            No hay cursos disponibles
-          </Typography>
-          <Typography color="text.secondary">
-            Todos los cursos están llenos o no hay cursos activos en este momento.
+            Activa un periodo vacacional para poder registrar inscripciones.
           </Typography>
         </DialogContent>
         <DialogActions sx={{ p: 3 }}>
@@ -491,23 +508,38 @@ export default function InscripcionFormModal({
 
       <DialogContent sx={{ pt: 4, px: 4 }}>
         <Alert
-          severity="warning"
-          icon={<Receipt />}
+          severity={metodoPago === 'efectivo' ? 'warning' : 'info'}
+          icon={metodoPago === 'efectivo' ? <Receipt /> : <QrCode2 />}
           sx={{ 
             mb: 4, 
             borderRadius: 3,
-            border: isDark ? `1px solid ${alpha('#facc15', 0.3)}` : `1px solid ${alpha('#f59e0b', 0.3)}`,
-            background: isDark
-              ? `linear-gradient(135deg, ${alpha('#facc15', 0.1)} 0%, ${alpha('#f59e0b', 0.1)} 100%)`
-              : `linear-gradient(135deg, ${alpha('#fef3c7', 1)} 0%, ${alpha('#fef3c7', 0.5)} 100%)`,
+            border:
+              metodoPago === 'efectivo'
+                ? isDark
+                  ? `1px solid ${alpha('#facc15', 0.3)}`
+                  : `1px solid ${alpha('#f59e0b', 0.3)}`
+                : `1px solid ${alpha('#0288d1', 0.3)}`,
           }}
         >
-          <Typography variant="body2" sx={{ fontWeight: 700, color: isDark ? '#facc15' : '#f59e0b' }}>
-            💵 Pago en Efectivo - Verificación Automática
-          </Typography>
-          <Typography variant="caption" sx={{ color: isDark ? alpha('#facc15', 0.8) : alpha('#f59e0b', 0.9) }}>
-            Se generará un <strong>recibo interno</strong> automáticamente y el pago se marcará como verificado al momento.
-          </Typography>
+          {metodoPago === 'efectivo' ? (
+            <>
+              <Typography variant="body2" sx={{ fontWeight: 700, color: isDark ? '#facc15' : '#b45309' }}>
+                💵 Pago en Efectivo - Verificación Automática
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Se generará un <strong>recibo interno</strong> automáticamente y el pago se marcará como verificado al momento.
+              </Typography>
+            </>
+          ) : (
+            <>
+              <Typography variant="body2" sx={{ fontWeight: 700, color: isDark ? '#38bdf8' : '#01579b' }}>
+                📱 Pago con QR SIP (Banco BISA) - Válido 30 min
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Al confirmar se generará un código QR en pantalla para que el tutor lo escanee desde cualquier banco.
+              </Typography>
+            </>
+          )}
         </Alert>
 
         <Stepper 
@@ -541,122 +573,274 @@ export default function InscripcionFormModal({
         </Stepper>
 
         <Box sx={{ animation: `${fadeIn} 0.4s ease-out` }}>
-          {/* Step 0: Selección de Cursos */}
+          {/* Step 0: Selección de Cursos (Carrito Libre + Tarifas Dinámicas) */}
           {activeStep === 0 && (
             <Box>
-              <Typography 
-                variant="h5" 
-                sx={{ 
-                  fontWeight: 800, 
-                  mb: 4,
-                  background: isDark
-                    ? 'linear-gradient(135deg, #facc15 0%, #fef3c7 100%)'
-                    : 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
-                  WebkitBackgroundClip: 'text',
-                  WebkitTextFillColor: 'transparent',
+              <Stack
+                direction={{ xs: 'column', md: 'row' }}
+                justifyContent="space-between"
+                alignItems={{ xs: 'stretch', md: 'center' }}
+                spacing={2}
+                sx={{ mb: 3 }}
+              >
+                <Typography 
+                  variant="h5" 
+                  sx={{ 
+                    fontWeight: 800,
+                    background: isDark
+                      ? 'linear-gradient(135deg, #facc15 0%, #fef3c7 100%)'
+                      : 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                    WebkitBackgroundClip: 'text',
+                    WebkitTextFillColor: 'transparent',
+                  }}
+                >
+                  📚 Selecciona Cursos (Carrito Libre)
+                </Typography>
+
+                {periodosActivos.length > 1 && (
+                  <TextField
+                    select
+                    size="small"
+                    label="Periodo Vacacional"
+                    value={periodoEfectivoId || ''}
+                    onChange={(e) => handleCambiarPeriodo(Number(e.target.value))}
+                    SelectProps={{ native: true }}
+                    sx={{ minWidth: 240, ...textFieldStyle }}
+                  >
+                    {periodosActivos.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nombre} ({p.anio})
+                      </option>
+                    ))}
+                  </TextField>
+                )}
+              </Stack>
+
+              {/* CI opcional para acumular cursos previos del estudiante */}
+              <Paper
+                elevation={0}
+                sx={{
+                  p: 2.5,
+                  mb: 3,
+                  borderRadius: 3,
+                  bgcolor: isDark ? alpha('#3b82f6', 0.08) : alpha('#eff6ff', 1),
+                  border: `1px solid ${alpha('#3b82f6', 0.25)}`,
                 }}
               >
-                📚 Selecciona Cursos o Paquete
-              </Typography>
+                <Grid container spacing={2} alignItems="center">
+                  <Grid size={{ xs: 12, md: 5 }}>
+                    <TextField
+                      fullWidth
+                      size="small"
+                      label="CI del Estudiante (opcional para acumular descuento)"
+                      placeholder="Ej: 12345678"
+                      value={formData.ci}
+                      onChange={(e) => handleChange('ci', e.target.value)}
+                      InputProps={{
+                        startAdornment: <Badge sx={{ mr: 1, fontSize: 18, color: '#3b82f6' }} />,
+                      }}
+                      sx={textFieldStyle}
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12, md: 7 }}>
+                    {loadingCotizacion && ciDebounced.length >= 5 ? (
+                      <Stack direction="row" spacing={1} alignItems="center">
+                        <CircularProgress size={16} />
+                        <Typography variant="caption" color="text.secondary">
+                          Verificando cursos previos del estudiante en este periodo...
+                        </Typography>
+                      </Stack>
+                    ) : cursosPrevios > 0 ? (
+                      <Alert severity="success" sx={{ py: 0.3, borderRadius: 2 }}>
+                        <Typography variant="caption" sx={{ fontWeight: 700 }}>
+                          Estudiante con {cursosPrevios} curso(s) pagado(s) en este periodo — se acumulan automáticamente para alcanzar tarifas por volumen.
+                        </Typography>
+                      </Alert>
+                    ) : (
+                      <Typography variant="caption" color="text.secondary">
+                        Si el estudiante ya tiene cursos pagados en este periodo, ingresa su CI para aplicar automáticamente el descuento acumulativo.
+                      </Typography>
+                    )}
+                  </Grid>
+                </Grid>
+              </Paper>
 
-              {/* Paquetes */}
-              {paquetes.length > 0 && (
+              {/* Tarifas y Paquetes (referencia informativa) */}
+              {paquetesPeriodo.length > 0 && (
                 <Box sx={{ mb: 4 }}>
                   <Typography 
                     variant="subtitle1" 
                     sx={{ 
                       fontWeight: 700, 
-                      mb: 3,
+                      mb: 2,
                       color: isDark ? '#facc15' : '#f59e0b',
                     }}
                   >
-                    🎁 Paquetes Promocionales
+                    🎁 Tarifas y Paquetes del Periodo (se aplican automáticamente)
                   </Typography>
-                  <Grid container spacing={3}>
-                    {paquetes.map((paquete) => (
-                      <Grid size={{xs:12,sm:6,md:4}} key={paquete.id}>
-                        <Card
-                          onClick={() =>
-                            handlePaqueteSelect(
-                              paqueteSeleccionado === paquete.id ? null : paquete.id
-                            )
-                          }
-                          sx={{
-                            cursor: 'pointer',
-                            border: paqueteSeleccionado === paquete.id
-                              ? isDark ? `3px solid #facc15` : `3px solid #f59e0b`
-                              : isDark ? `1px solid ${alpha('#facc15', 0.2)}` : `1px solid ${alpha('#f59e0b', 0.15)}`,
-                            borderRadius: 3,
-                            transition: 'all 0.3s',
-                            background: paqueteSeleccionado === paquete.id
-                              ? isDark
-                                ? `linear-gradient(135deg, ${alpha('#facc15', 0.15)} 0%, ${alpha('#f59e0b', 0.15)} 100%)`
-                                : `linear-gradient(135deg, ${alpha('#fef3c7', 1)} 0%, ${alpha('#fed7aa', 1)} 100%)`
-                              : isDark ? alpha('#1e293b', 0.6) : '#fff',
-                            '&:hover': {
-                              transform: 'translateY(-6px)',
-                              boxShadow: isDark
-                                ? `0 12px 32px ${alpha('#facc15', 0.3)}`
-                                : `0 12px 32px ${alpha('#f59e0b', 0.3)}`,
-                              border: isDark ? `2px solid ${alpha('#facc15', 0.5)}` : `2px solid ${alpha('#f59e0b', 0.4)}`,
-                            },
-                          }}
-                        >
-                          <CardContent sx={{ p: 3 }}>
-                            <Stack direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ mb: 2 }}>
-                              <Box>
-                                <Typography variant="h6" sx={{ fontWeight: 800, mb: 0.5 }}>
-                                  {paquete.nombre}
-                                </Typography>
-                                <Chip
-                                  label={`${paquete.cantidad_cursos} cursos`}
-                                  size="small"
-                                  sx={{
-                                    background: isDark ? alpha('#facc15', 0.2) : alpha('#f59e0b', 0.2),
-                                    color: isDark ? '#facc15' : '#f59e0b',
-                                    fontWeight: 600,
-                                  }}
-                                />
-                              </Box>
-                              {paqueteSeleccionado === paquete.id && (
-                                <CheckCircle sx={{ color: isDark ? '#facc15' : '#f59e0b', fontSize: 32 }} />
-                              )}
-                            </Stack>
-                            <Typography
-                              variant="h3"
-                              sx={{
-                                fontWeight: 900,
-                                background: isDark
-                                  ? 'linear-gradient(135deg, #facc15 0%, #f59e0b 100%)'
-                                  : 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
-                                WebkitBackgroundClip: 'text',
-                                WebkitTextFillColor: 'transparent',
-                                mb: 1,
-                              }}
-                            >
-                              Bs. {paquete.precio}
-                            </Typography>
-                            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                              💰 Bs. {(paquete.precio / paquete.cantidad_cursos).toFixed(2)} por curso
-                            </Typography>
-                          </CardContent>
-                        </Card>
-                      </Grid>
-                    ))}
+                  <Grid container spacing={2}>
+                    {paquetesPeriodo.map((paquete) => {
+                      const esVolumen = paquete.tipo_regla === 'precio_unitario_desde';
+                      const esAplicada = cotizacion.regla_aplicada?.id === paquete.id;
+                      const accent = esVolumen ? '#8b5cf6' : isDark ? '#facc15' : '#f59e0b';
+
+                      return (
+                        <Grid size={{ xs: 12, sm: 6, md: 4 }} key={paquete.id}>
+                          <Card
+                            elevation={0}
+                            sx={{
+                              height: '100%',
+                              border: esAplicada
+                                ? `2.5px solid #10b981`
+                                : `1px solid ${alpha(accent, 0.3)}`,
+                              borderRadius: 3,
+                              background: esAplicada
+                                ? alpha('#10b981', isDark ? 0.12 : 0.08)
+                                : isDark
+                                ? alpha('#1e293b', 0.6)
+                                : '#fff',
+                            }}
+                          >
+                            <CardContent sx={{ p: 2.2 }}>
+                              <Stack direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ mb: 1 }}>
+                                <Box>
+                                  <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
+                                    {paquete.nombre}
+                                  </Typography>
+                                  <Chip
+                                    label={
+                                      esVolumen
+                                        ? `Desde ${paquete.cantidad_cursos}+ cursos`
+                                        : `${paquete.cantidad_cursos} curso(s)`
+                                    }
+                                    size="small"
+                                    sx={{
+                                      mt: 0.5,
+                                      height: 20,
+                                      fontSize: '0.68rem',
+                                      bgcolor: alpha(accent, 0.16),
+                                      color: esVolumen && isDark ? '#c4b5fd' : accent,
+                                      fontWeight: 700,
+                                    }}
+                                  />
+                                </Box>
+                                {esAplicada && (
+                                  <Chip
+                                    icon={<CheckCircle sx={{ fontSize: '14px !important' }} />}
+                                    label="Aplicada"
+                                    size="small"
+                                    color="success"
+                                    sx={{ fontWeight: 700, height: 22 }}
+                                  />
+                                )}
+                              </Stack>
+                              <Typography variant="h5" sx={{ fontWeight: 900, color: esAplicada ? '#10b981' : (esVolumen && isDark ? '#c4b5fd' : accent) }}>
+                                Bs. {Number(paquete.precio).toFixed(2)}
+                                {esVolumen ? ' / curso' : ''}
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                                {esVolumen
+                                  ? `Acumulable · Ej: ${paquete.cantidad_cursos} × Bs. ${Number(paquete.precio).toFixed(0)} = Bs. ${(Number(paquete.precio) * paquete.cantidad_cursos).toFixed(0)}`
+                                  : `Bs. ${(Number(paquete.precio) / paquete.cantidad_cursos).toFixed(2)} por curso`}
+                              </Typography>
+                            </CardContent>
+                          </Card>
+                        </Grid>
+                      );
+                    })}
                   </Grid>
                 </Box>
               )}
 
+              {/* Banner resumen en vivo */}
+              {(cursosSeleccionados.length > 0 || cotizacion.siguiente_nivel) && (
+                <Paper
+                  elevation={0}
+                  sx={{
+                    p: 2.2,
+                    mb: 3,
+                    borderRadius: 3,
+                    bgcolor: cotizacion.ahorro > 0
+                      ? alpha('#10b981', isDark ? 0.12 : 0.08)
+                      : isDark
+                      ? alpha('#facc15', 0.08)
+                      : alpha('#fef3c7', 0.7),
+                    border: `1.5px solid ${
+                      cotizacion.ahorro > 0 ? alpha('#10b981', 0.4) : alpha('#f59e0b', 0.35)
+                    }`,
+                  }}
+                >
+                  <Stack
+                    direction={{ xs: 'column', sm: 'row' }}
+                    justifyContent="space-between"
+                    alignItems={{ xs: 'flex-start', sm: 'center' }}
+                    spacing={1.5}
+                  >
+                    <Box>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
+                        {cursosSeleccionados.length} curso(s) seleccionado(s)
+                        {cursosPrevios > 0 ? ` + ${cursosPrevios} previo(s) = ${cotizacion.total_acumulado} acumulado(s)` : ''}
+                      </Typography>
+                      {cotizacion.regla_aplicada && (
+                        <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.5 }} flexWrap="wrap" useFlexGap>
+                          <Chip
+                            icon={<LocalOffer sx={{ fontSize: 13 }} />}
+                            label={`${cotizacion.regla_aplicada.nombre}${cotizacion.aplico_acumulativo ? ' (acumulativo)' : ''}`}
+                            size="small"
+                            color="success"
+                            sx={{ height: 22, fontWeight: 700 }}
+                          />
+                          {cotizacion.ahorro > 0 && (
+                            <Typography variant="caption" sx={{ color: '#10b981', fontWeight: 800 }}>
+                              Ahorras Bs. {cotizacion.ahorro.toFixed(2)} ({cotizacion.porcentaje_ahorro}% OFF)
+                            </Typography>
+                          )}
+                        </Stack>
+                      )}
+                      {cotizacion.siguiente_nivel && (
+                        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.6 }}>
+                          💡 Agrega <strong>{cotizacion.siguiente_nivel.faltan_cursos}</strong> curso(s) más para aplicar{' '}
+                          <strong>{cotizacion.siguiente_nivel.nombre}</strong> (
+                          {cotizacion.siguiente_nivel.tipo_regla === 'precio_unitario_desde'
+                            ? `todos a Bs. ${cotizacion.siguiente_nivel.precio_objetivo.toFixed(2)} c/u`
+                            : `Bs. ${cotizacion.siguiente_nivel.precio_objetivo.toFixed(2)} total`}
+                          ).
+                        </Typography>
+                      )}
+                    </Box>
+
+                    {cursosSeleccionados.length > 0 && (
+                      <Box sx={{ textAlign: { xs: 'left', sm: 'right' } }}>
+                        {cotizacion.ahorro > 0 && (
+                          <Typography
+                            variant="caption"
+                            sx={{ textDecoration: 'line-through', color: 'text.secondary', display: 'block' }}
+                          >
+                            Antes: Bs. {cotizacion.precio_original.toFixed(2)}
+                          </Typography>
+                        )}
+                        <Typography variant="h5" sx={{ fontWeight: 900, color: cotizacion.ahorro > 0 ? '#10b981' : (isDark ? '#facc15' : '#b45309') }}>
+                          Bs. {cotizacion.monto_final.toFixed(2)}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Bs. {cotizacion.precio_unitario_efectivo.toFixed(2)} c/u
+                        </Typography>
+                      </Box>
+                    )}
+                  </Stack>
+                </Paper>
+              )}
+
               <Divider 
                 sx={{ 
-                  my: 4,
+                  my: 3,
                   borderColor: isDark ? alpha('#facc15', 0.2) : alpha('#f59e0b', 0.15),
                 }} 
               />
 
-              {/* Cursos Individuales */}
+              {/* Cursos Disponibles */}
               <Box>
-                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 3 }}>
+                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2.5 }}>
                   <Typography 
                     variant="subtitle1" 
                     sx={{ 
@@ -664,23 +848,19 @@ export default function InscripcionFormModal({
                       color: isDark ? '#facc15' : '#f59e0b',
                     }}
                   >
-                    📖 Cursos Individuales
+                    📖 Cursos Disponibles
                   </Typography>
-                  {paqueteSeleccionado && (
-                    <Chip
-                      label={`${cursosSeleccionados.length}/${
-                        paquetes.find((p) => p.id === paqueteSeleccionado)?.cantidad_cursos || 0
-                      } seleccionados`}
-                      sx={{
-                        background: isDark
-                          ? 'linear-gradient(135deg, #facc15 0%, #f59e0b 100%)'
-                          : 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
-                        color: isDark ? '#000' : '#fff',
-                        fontWeight: 700,
-                      }}
-                      size="small"
-                    />
-                  )}
+                  <Chip
+                    label={`${cursosSeleccionados.length} seleccionado(s)`}
+                    sx={{
+                      background: isDark
+                        ? 'linear-gradient(135deg, #facc15 0%, #f59e0b 100%)'
+                        : 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                      color: isDark ? '#000' : '#fff',
+                      fontWeight: 700,
+                    }}
+                    size="small"
+                  />
                 </Stack>
 
                 {errors.cursos && (
@@ -689,127 +869,158 @@ export default function InscripcionFormModal({
                   </Alert>
                 )}
 
-                <Grid container spacing={3}>
-                  {cursos.map((curso) => {
-                    const isSelected = cursosSeleccionados.includes(curso.id);
-                    const isExpanded = expandedCurso === curso.id;
+                {loadingCursos ? (
+                  <Box sx={{ textAlign: 'center', py: 5 }}>
+                    <CircularProgress size={36} />
+                  </Box>
+                ) : cursos.length === 0 ? (
+                  <Alert severity="warning" sx={{ borderRadius: 3 }}>
+                    No hay cursos activos con cupos disponibles para este periodo.
+                  </Alert>
+                ) : (
+                  <Grid container spacing={2.5}>
+                    {cursos.map((curso) => {
+                      const isSelected = cursosSeleccionados.includes(curso.id);
+                      const isExpanded = expandedCurso === curso.id;
+                      const usaTarifaVolumen =
+                        isSelected &&
+                        cotizacion.regla_aplicada?.tipo_regla === 'precio_unitario_desde';
 
-                    return (
-                      <Grid size={{xs:12, sm:6}}  key={curso.id}>
-                        <Card
-                          sx={{
-                            border: isSelected
-                              ? isDark ? `3px solid #facc15` : `3px solid #f59e0b`
-                              : isDark ? `1px solid ${alpha('#facc15', 0.2)}` : `1px solid ${alpha('#f59e0b', 0.15)}`,
-                            borderRadius: 3,
-                            transition: 'all 0.3s',
-                            background: isSelected
-                              ? isDark
-                                ? `linear-gradient(135deg, ${alpha('#facc15', 0.12)} 0%, ${alpha('#f59e0b', 0.12)} 100%)`
-                                : `linear-gradient(135deg, ${alpha('#fef3c7', 0.8)} 0%, ${alpha('#fed7aa', 0.8)} 100%)`
-                              : isDark ? alpha('#1e293b', 0.6) : '#fff',
-                            '&:hover': {
-                              boxShadow: isDark
-                                ? `0 8px 24px ${alpha('#facc15', 0.25)}`
-                                : `0 8px 24px ${alpha('#f59e0b', 0.25)}`,
-                            },
-                          }}
-                        >
-                          <Box
-                            onClick={() => handleCursoToggle(curso.id)}
-                            sx={{ cursor: 'pointer', p: 2.5 }}
+                      return (
+                        <Grid size={{ xs: 12, sm: 6 }} key={curso.id}>
+                          <Card
+                            sx={{
+                              border: isSelected
+                                ? isDark ? `3px solid #facc15` : `3px solid #f59e0b`
+                                : isDark ? `1px solid ${alpha('#facc15', 0.2)}` : `1px solid ${alpha('#f59e0b', 0.15)}`,
+                              borderRadius: 3,
+                              transition: 'all 0.3s',
+                              background: isSelected
+                                ? isDark
+                                  ? `linear-gradient(135deg, ${alpha('#facc15', 0.12)} 0%, ${alpha('#f59e0b', 0.12)} 100%)`
+                                  : `linear-gradient(135deg, ${alpha('#fef3c7', 0.8)} 0%, ${alpha('#fed7aa', 0.8)} 100%)`
+                                : isDark ? alpha('#1e293b', 0.6) : '#fff',
+                              '&:hover': {
+                                boxShadow: isDark
+                                  ? `0 8px 24px ${alpha('#facc15', 0.25)}`
+                                  : `0 8px 24px ${alpha('#f59e0b', 0.25)}`,
+                              },
+                            }}
                           >
-                            <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
-                              <Box sx={{ flex: 1 }}>
-                                <Typography variant="subtitle1" sx={{ fontWeight: 800, mb: 1.5 }}>
-                                  {curso.nombre}
-                                </Typography>
-                                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-                                  <Chip
-                                    icon={<EventSeat />}
-                                    label={`${curso.cupos_disponibles} cupos`}
-                                    size="small"
-                                    sx={{ 
-                                      fontSize: '0.7rem',
-                                      background: isDark ? alpha('#10b981', 0.2) : alpha('#10b981', 0.15),
-                                      color: '#10b981',
-                                      fontWeight: 600,
-                                    }}
-                                  />
-                                  <Chip
-                                    icon={<AttachMoney />}
-                                    label={`Bs. ${curso.costo}`}
-                                    size="small"
-                                    sx={{ 
-                                      fontSize: '0.7rem',
-                                      background: isDark ? alpha('#facc15', 0.2) : alpha('#f59e0b', 0.2),
-                                      color: isDark ? '#facc15' : '#f59e0b',
-                                      fontWeight: 600,
-                                    }}
-                                    />
-                                </Stack>
-                              </Box>
-                              {isSelected && (
-                                <CheckCircle sx={{ color: isDark ? '#facc15' : '#f59e0b', fontSize: 32, ml: 1 }} />
-                              )}
-                            </Stack>
-                          </Box>
-
-                          <Box sx={{ px: 2.5, pb: 1 }}>
-                            <Button
-                              size="small"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setExpandedCurso(isExpanded ? null : curso.id);
-                              }}
-                              endIcon={isExpanded ? <ExpandLess /> : <ExpandMore />}
-                              sx={{ 
-                                textTransform: 'none', 
-                                fontSize: '0.75rem',
-                                color: isDark ? '#facc15' : '#f59e0b',
-                                fontWeight: 600,
-                                '&:hover': {
-                                  backgroundColor: isDark ? alpha('#facc15', 0.1) : alpha('#f59e0b', 0.1),
-                                },
-                              }}
+                            <Box
+                              onClick={() => handleCursoToggle(curso.id)}
+                              sx={{ cursor: 'pointer', p: 2.5 }}
                             >
-                              {isExpanded ? 'Menos detalles' : 'Más detalles'}
-                            </Button>
-                          </Box>
-
-                          <Collapse in={isExpanded}>
-                            <Box sx={{ px: 2.5, pb: 2.5 }}>
-                              <Divider sx={{ mb: 2 }} />
-                              <Stack spacing={1.5}>
-                                {curso.dias_semana && (
-                                  <Stack direction="row" spacing={1} alignItems="center">
-                                    <CalendarMonth sx={{ fontSize: 18, color: isDark ? '#facc15' : '#f59e0b' }} />
-                                    <Typography variant="caption" sx={{ fontWeight: 600 }}>
-                                      {curso.dias_semana}
-                                    </Typography>
-                                  </Stack>
-                                )}
-                                {curso.hora_inicio && (
-                                  <Stack direction="row" spacing={1} alignItems="center">
-                                    <AccessTime sx={{ fontSize: 18, color: isDark ? '#10b981' : '#059669' }} />
-                                    <Typography variant="caption" sx={{ fontWeight: 600 }}>
-                                      {curso.hora_inicio} - {curso.hora_fin}
-                                    </Typography>
-                                  </Stack>
-                                )}
-                                {curso.descripcion && (
-                                  <Typography variant="caption" color="text.secondary" sx={{ mt: 1, fontStyle: 'italic' }}>
-                                    {curso.descripcion}
+                              <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+                                <Box sx={{ flex: 1 }}>
+                                  <Typography variant="subtitle1" sx={{ fontWeight: 800, mb: 1.2 }}>
+                                    {curso.nombre}
                                   </Typography>
+                                  <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center">
+                                    <Chip
+                                      icon={<EventSeat />}
+                                      label={`${curso.cupos_disponibles} cupos`}
+                                      size="small"
+                                      sx={{ 
+                                        fontSize: '0.7rem',
+                                        background: isDark ? alpha('#10b981', 0.2) : alpha('#10b981', 0.15),
+                                        color: '#10b981',
+                                        fontWeight: 600,
+                                      }}
+                                    />
+                                    {usaTarifaVolumen ? (
+                                      <Stack direction="row" spacing={0.6} alignItems="center">
+                                        <Typography
+                                          variant="caption"
+                                          sx={{ textDecoration: 'line-through', color: 'text.secondary' }}
+                                        >
+                                          Bs. {curso.costo}
+                                        </Typography>
+                                        <Chip
+                                          icon={<AttachMoney />}
+                                          label={`Bs. ${cotizacion.regla_aplicada!.precio.toFixed(0)}`}
+                                          size="small"
+                                          color="success"
+                                          sx={{ fontSize: '0.72rem', fontWeight: 800 }}
+                                        />
+                                      </Stack>
+                                    ) : (
+                                      <Chip
+                                        icon={<AttachMoney />}
+                                        label={`Bs. ${curso.costo}`}
+                                        size="small"
+                                        sx={{ 
+                                          fontSize: '0.7rem',
+                                          background: isDark ? alpha('#facc15', 0.2) : alpha('#f59e0b', 0.2),
+                                          color: isDark ? '#facc15' : '#f59e0b',
+                                          fontWeight: 600,
+                                        }}
+                                      />
+                                    )}
+                                  </Stack>
+                                </Box>
+                                {isSelected && (
+                                  <CheckCircle sx={{ color: isDark ? '#facc15' : '#f59e0b', fontSize: 32, ml: 1 }} />
                                 )}
                               </Stack>
                             </Box>
-                          </Collapse>
-                        </Card>
-                      </Grid>
-                    );
-                  })}
-                </Grid>
+
+                            <Box sx={{ px: 2.5, pb: 1 }}>
+                              <Button
+                                size="small"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setExpandedCurso(isExpanded ? null : curso.id);
+                                }}
+                                endIcon={isExpanded ? <ExpandLess /> : <ExpandMore />}
+                                sx={{ 
+                                  textTransform: 'none', 
+                                  fontSize: '0.75rem',
+                                  color: isDark ? '#facc15' : '#f59e0b',
+                                  fontWeight: 600,
+                                  '&:hover': {
+                                    backgroundColor: isDark ? alpha('#facc15', 0.1) : alpha('#f59e0b', 0.1),
+                                  },
+                                }}
+                              >
+                                {isExpanded ? 'Menos detalles' : 'Más detalles'}
+                              </Button>
+                            </Box>
+
+                            <Collapse in={isExpanded}>
+                              <Box sx={{ px: 2.5, pb: 2.5 }}>
+                                <Divider sx={{ mb: 2 }} />
+                                <Stack spacing={1.5}>
+                                  {curso.dias_semana && (
+                                    <Stack direction="row" spacing={1} alignItems="center">
+                                      <CalendarMonth sx={{ fontSize: 18, color: isDark ? '#facc15' : '#f59e0b' }} />
+                                      <Typography variant="caption" sx={{ fontWeight: 600 }}>
+                                        {curso.dias_semana}
+                                      </Typography>
+                                    </Stack>
+                                  )}
+                                  {curso.hora_inicio && (
+                                    <Stack direction="row" spacing={1} alignItems="center">
+                                      <AccessTime sx={{ fontSize: 18, color: isDark ? '#10b981' : '#059669' }} />
+                                      <Typography variant="caption" sx={{ fontWeight: 600 }}>
+                                        {curso.hora_inicio} - {curso.hora_fin}
+                                      </Typography>
+                                    </Stack>
+                                  )}
+                                  {curso.descripcion && (
+                                    <Typography variant="caption" color="text.secondary" sx={{ mt: 1, fontStyle: 'italic' }}>
+                                      {curso.descripcion}
+                                    </Typography>
+                                  )}
+                                </Stack>
+                              </Box>
+                            </Collapse>
+                          </Card>
+                        </Grid>
+                      );
+                    })}
+                  </Grid>
+                )}
               </Box>
             </Box>
           )}
@@ -1091,21 +1302,28 @@ export default function InscripcionFormModal({
                   <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
                     <School sx={{ color: isDark ? '#facc15' : '#f59e0b', fontSize: 28 }} />
                     <Typography variant="subtitle1" sx={{ fontWeight: 700, color: isDark ? '#facc15' : '#f59e0b' }}>
-                      {paqueteSeleccionado ? '🎁 Paquete Seleccionado' : '📚 Cursos Seleccionados'}
+                      📚 Cursos Seleccionados ({cursosSeleccionadosData.length})
                     </Typography>
                   </Stack>
-                  {paqueteSeleccionado && (
-                    <Chip
-                      icon={<Savings />}
-                      label={paquetes.find((p) => p.id === paqueteSeleccionado)?.nombre}
-                      sx={{ 
-                        mb: 2, 
-                        fontWeight: 600,
-                        background: isDark ? alpha('#facc15', 0.2) : alpha('#f59e0b', 0.2),
-                        color: isDark ? '#facc15' : '#f59e0b',
-                      }}
-                    />
-                  )}
+                  <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>
+                    {cotizacion.regla_aplicada && (
+                      <Chip
+                        icon={<Savings />}
+                        label={`${cotizacion.regla_aplicada.nombre}${cotizacion.aplico_acumulativo ? ' (acumulativo)' : ''}`}
+                        color="success"
+                        sx={{ fontWeight: 700 }}
+                      />
+                    )}
+                    {cursosPrevios > 0 && (
+                      <Chip
+                        label={`${cursosPrevios} curso(s) previo(s) en el periodo`}
+                        size="small"
+                        variant="outlined"
+                        color="info"
+                        sx={{ fontWeight: 600 }}
+                      />
+                    )}
+                  </Stack>
                   <Stack spacing={1}>
                     {cursosSeleccionadosData.map((curso) => (
                       <Box
@@ -1114,14 +1332,36 @@ export default function InscripcionFormModal({
                           p: 1.5,
                           background: isDark ? alpha('#fff', 0.05) : alpha('#fff', 0.8),
                           borderRadius: 2,
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 1,
                         }}
                       >
-                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                          {curso.nombre}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {curso.dias_semana} • Bs. {curso.costo}
-                        </Typography>
+                        <Box>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                            {curso.nombre}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            {curso.dias_semana} {curso.hora_inicio ? `• ${curso.hora_inicio} - ${curso.hora_fin}` : ''}
+                          </Typography>
+                        </Box>
+                        <Box sx={{ textAlign: 'right' }}>
+                          {cotizacion.regla_aplicada?.tipo_regla === 'precio_unitario_desde' ? (
+                            <>
+                              <Typography variant="caption" sx={{ textDecoration: 'line-through', color: 'text.secondary', display: 'block' }}>
+                                Bs. {Number(curso.costo).toFixed(2)}
+                              </Typography>
+                              <Typography variant="body2" sx={{ fontWeight: 800, color: '#10b981' }}>
+                                Bs. {cotizacion.regla_aplicada.precio.toFixed(2)}
+                              </Typography>
+                            </>
+                          ) : (
+                            <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                              Bs. {Number(curso.costo).toFixed(2)}
+                            </Typography>
+                          )}
+                        </Box>
                       </Box>
                     ))}
                   </Stack>
@@ -1340,6 +1580,14 @@ export default function InscripcionFormModal({
                       >
                         TOTAL A PAGAR
                       </Typography>
+                      {cotizacion.ahorro > 0 && (
+                        <Typography
+                          variant="body2"
+                          sx={{ textDecoration: 'line-through', color: 'text.secondary' }}
+                        >
+                          Precio regular: Bs. {cotizacion.precio_original.toFixed(2)}
+                        </Typography>
+                      )}
                       <Typography 
                         variant="h3" 
                         sx={{ 
@@ -1351,10 +1599,13 @@ export default function InscripcionFormModal({
                           WebkitTextFillColor: 'transparent',
                         }}
                       >
-                        Bs. {Number(formData.monto_pagado || 0).toFixed(2)}
+                        Bs. {cotizacion.monto_final.toFixed(2)}
                       </Typography>
                       <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                        {cursosSeleccionados.length} curso{cursosSeleccionados.length !== 1 ? 's' : ''} seleccionado{cursosSeleccionados.length !== 1 ? 's' : ''}
+                        {cursosSeleccionados.length} curso{cursosSeleccionados.length !== 1 ? 's' : ''} (Bs. {cotizacion.precio_unitario_efectivo.toFixed(2)} c/u)
+                        {cotizacion.ahorro > 0
+                          ? ` • Ahorro: Bs. ${cotizacion.ahorro.toFixed(2)} (${cotizacion.porcentaje_ahorro}% OFF)`
+                          : ''}
                       </Typography>
                     </Box>
                     <Info sx={{ fontSize: 64, color: isDark ? alpha('#facc15', 0.3) : alpha('#f59e0b', 0.3) }} />

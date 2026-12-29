@@ -117,14 +117,22 @@ const PaqueteCard: React.FC<PaqueteCardProps> = ({
   isDark,
   onSelect,
 }) => {
-  const esMasPopular = paquete.cantidad_cursos === 3;
-  const palette = esMasPopular
+  const esVolumen = paquete.tipo_regla === "precio_unitario_desde";
+  const esMasPopular = esVolumen || paquete.cantidad_cursos === 3;
+  const palette = esVolumen
+    ? PACKAGE_ACCENTS[3]
+    : esMasPopular
     ? PACKAGE_ACCENTS[2]
     : PACKAGE_ACCENTS[index % PACKAGE_ACCENTS.length];
   const accentColor = isDark ? palette.dark : palette.light;
 
-  const precioPaquete = Number(paquete.precio);
-  const precioIndividual = (precioPaquete / paquete.cantidad_cursos).toFixed(2);
+  const precioRegla = Number(paquete.precio);
+  const precioPaquete = esVolumen
+    ? precioRegla * paquete.cantidad_cursos
+    : precioRegla;
+  const precioIndividual = esVolumen
+    ? precioRegla.toFixed(2)
+    : (precioRegla / paquete.cantidad_cursos).toFixed(2);
   const precioOriginal = precioBaseUnitario * paquete.cantidad_cursos;
   const ahorro = precioOriginal - precioPaquete;
   const tieneAhorro = precioOriginal > 0 && ahorro > 0.01;
@@ -212,7 +220,7 @@ const PaqueteCard: React.FC<PaqueteCardProps> = ({
               pointerEvents: "none",
             }}
           >
-            ×{paquete.cantidad_cursos}
+            {esVolumen ? `${paquete.cantidad_cursos}+` : `×${paquete.cantidad_cursos}`}
           </Typography>
 
           {/* Etiqueta minimalista izquierda */}
@@ -231,7 +239,9 @@ const PaqueteCard: React.FC<PaqueteCardProps> = ({
               color: isDark ? "rgba(255,255,255,0.65)" : "rgba(15, 23, 42, 0.55)",
             }}
           >
-            PACK ×{paquete.cantidad_cursos}
+            {esVolumen
+              ? `DESDE ${paquete.cantidad_cursos}+ CURSOS`
+              : `PACK ×${paquete.cantidad_cursos}`}
           </Typography>
 
           {/* Pills flotantes derecha */}
@@ -387,8 +397,9 @@ const PaqueteCard: React.FC<PaqueteCardProps> = ({
               mb: 0.6,
             }}
           >
-            {paquete.cantidad_cursos}{" "}
-            {paquete.cantidad_cursos === 1 ? "Curso completo" : "Cursos completos"} · Certificado
+            {esVolumen
+              ? `Tarifa por volumen · Acumulable por CI`
+              : `${paquete.cantidad_cursos} ${paquete.cantidad_cursos === 1 ? "Curso completo" : "Cursos completos"} · Certificado`}
           </Typography>
 
           {/* Nombre del paquete */}
@@ -407,7 +418,7 @@ const PaqueteCard: React.FC<PaqueteCardProps> = ({
           </Typography>
 
           {/* Precio destacado: azul en claro, amarillo en oscuro */}
-          <Box sx={{ display: "flex", alignItems: "baseline", gap: 1.2, mb: 0.6 }}>
+          <Box sx={{ display: "flex", alignItems: "baseline", gap: 1.2, mb: 0.6, flexWrap: "wrap" }}>
             <Typography
               variant="h4"
               sx={{
@@ -418,7 +429,12 @@ const PaqueteCard: React.FC<PaqueteCardProps> = ({
                 color: isDark ? "#facc15" : "#01579b",
               }}
             >
-              Bs. {precioPaquete}
+              Bs. {esVolumen ? precioRegla : precioPaquete}
+              {esVolumen && (
+                <Box component="span" sx={{ fontSize: "1rem", fontWeight: 700, ml: 0.5, opacity: 0.85 }}>
+                  / curso
+                </Box>
+              )}
             </Typography>
             {tieneAhorro && (
               <Typography
@@ -430,7 +446,7 @@ const PaqueteCard: React.FC<PaqueteCardProps> = ({
                   fontWeight: 600,
                 }}
               >
-                Bs. {precioOriginal.toFixed(0)}
+                Bs. {esVolumen ? precioBaseUnitario.toFixed(0) : precioOriginal.toFixed(0)}
               </Typography>
             )}
           </Box>
@@ -446,8 +462,9 @@ const PaqueteCard: React.FC<PaqueteCardProps> = ({
               mb: 3,
             }}
           >
-            Bs. {precioIndividual} por curso
-            {tieneAhorro ? ` · Ahorras Bs. ${ahorro.toFixed(0)}` : " · Pago único"}
+            {esVolumen
+              ? `Llevando ${paquete.cantidad_cursos} o más cursos (ej. ${paquete.cantidad_cursos} × Bs. ${precioRegla} = Bs. ${precioPaquete}) · Acumulable en el periodo`
+              : `Bs. ${precioIndividual} por curso${tieneAhorro ? ` · Ahorras Bs. ${ahorro.toFixed(0)}` : " · Pago único"}`}
           </Typography>
 
           {/* Botón CTA pill minimalista */}
@@ -471,7 +488,7 @@ const PaqueteCard: React.FC<PaqueteCardProps> = ({
               transition: "all 0.25s ease",
             }}
           >
-            Seleccionar paquete
+            {esVolumen ? "Aprovechar tarifa" : "Seleccionar paquete"}
           </Button>
         </CardContent>
       </Card>
@@ -529,8 +546,10 @@ export default function CursosVacacionalesPage() {
     }
   };
 
-  // Precio base unitario para calcular ahorro de paquetes
-  const paqueteUno = paquetes.find((p) => p.cantidad_cursos === 1);
+  // Precio base unitario para calcular ahorro (ignorar reglas precio_unitario_desde)
+  const paqueteUno = paquetes.find(
+    (p) => (!p.tipo_regla || p.tipo_regla === "paquete_fijo") && p.cantidad_cursos === 1
+  );
   const precioBaseUnitario = paqueteUno
     ? Number(paqueteUno.precio)
     : cursos.length > 0
@@ -800,8 +819,8 @@ export default function CursosVacacionalesPage() {
           >
             <Button
               variant="contained"
-              onClick={() => scrollToSection("cursos-section")}
-              startIcon={<School />}
+              onClick={() => router.push("/cursos-vacacionales/inscripcion")}
+              startIcon={<EventAvailable />}
               sx={{
                 fontFamily: "'Montserrat', sans-serif",
                 backgroundColor: "#facc15",
@@ -822,13 +841,13 @@ export default function CursosVacacionalesPage() {
                 transition: "all 0.3s ease",
               }}
             >
-              Ver Cursos Disponibles
+              Armar mi inscripción
             </Button>
 
             <Button
               variant="outlined"
-              onClick={() => scrollToSection("paquetes-section")}
-              startIcon={<LocalOffer />}
+              onClick={() => scrollToSection("cursos-section")}
+              startIcon={<School />}
               sx={{
                 fontFamily: "'Montserrat', sans-serif",
                 color: isDark ? "#ffffff" : "#01579b",
@@ -851,7 +870,35 @@ export default function CursosVacacionalesPage() {
                 transition: "all 0.3s ease",
               }}
             >
-              Ver Paquetes y Ofertas
+              Ver Cursos Disponibles
+            </Button>
+
+            <Button
+              variant="outlined"
+              onClick={() => scrollToSection("paquetes-section")}
+              startIcon={<LocalOffer />}
+              sx={{
+                fontFamily: "'Montserrat', sans-serif",
+                color: isDark ? "#facc15" : "#01579b",
+                borderColor: isDark ? "rgba(250, 204, 21, 0.4)" : "rgba(1, 87, 155, 0.25)",
+                borderWidth: 1.5,
+                px: 3,
+                py: 1.6,
+                fontSize: "0.95rem",
+                fontWeight: 700,
+                borderRadius: "12px",
+                textTransform: "none",
+                "&:hover": {
+                  borderColor: isDark ? "#facc15" : "#01579b",
+                  backgroundColor: isDark
+                    ? "rgba(250, 204, 21, 0.1)"
+                    : "rgba(1, 87, 155, 0.08)",
+                  transform: "translateY(-3px)",
+                },
+                transition: "all 0.3s ease",
+              }}
+            >
+              Tarifas y Paquetes
             </Button>
           </Box>
 
