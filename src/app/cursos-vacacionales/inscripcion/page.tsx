@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect, Suspense } from "react";
+import React, { useState, useEffect, useMemo, Suspense } from "react";
 import {
   Box,
   Container,
@@ -12,6 +12,7 @@ import {
   Stepper,
   Step,
   StepLabel,
+  StepConnector,
   Paper,
   Alert,
   Chip,
@@ -27,6 +28,8 @@ import {
   Fade,
   IconButton,
   Tooltip,
+  InputAdornment,
+  Collapse,
 } from "@mui/material";
 import {
   ArrowBack,
@@ -38,7 +41,6 @@ import {
   CalendarMonth,
   AccessTime,
   LocalOffer,
-  EventSeat,
   Phone,
   Email,
   FamilyRestroom,
@@ -49,7 +51,13 @@ import {
   MenuBook,
   Close,
   Badge,
-  Savings,
+  Search,
+  Add,
+  ExpandMore,
+  ExpandLess,
+  WarningAmber,
+  ShoppingCart,
+  Bolt,
 } from "@mui/icons-material";
 import { keyframes } from "@mui/system";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -83,6 +91,51 @@ const pulseQr = keyframes`
   50% { transform: scale(1.05); }
 `;
 
+// ─── Helpers de formato ───────────────────────────────────────────────────────
+const DIA_ABREV: Record<string, string> = {
+  lunes: "Lun",
+  martes: "Mar",
+  miercoles: "Mié",
+  miércoles: "Mié",
+  jueves: "Jue",
+  viernes: "Vie",
+  sabado: "Sáb",
+  sábado: "Sáb",
+  domingo: "Dom",
+};
+
+const formatDiasCortos = (dias?: string | null): string => {
+  if (!dias) return "";
+  return dias
+    .split(",")
+    .map((d) => {
+      const clean = d.trim();
+      const key = clean.toLowerCase();
+      return DIA_ABREV[key] || (clean ? clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase() : "");
+    })
+    .filter(Boolean)
+    .join(" · ");
+};
+
+const formatHoraCorta = (hora?: string | null): string => {
+  if (!hora) return "";
+  const match = hora.trim().match(/^(\d{1,2}:\d{2})/);
+  return match ? match[1] : hora.trim();
+};
+
+const formatPrecio = (valor: number | string): string => {
+  const num = Number(valor);
+  if (!Number.isFinite(num)) return String(valor);
+  return num % 1 === 0 ? num.toFixed(0) : num.toFixed(2);
+};
+
+const normalizarTexto = (texto?: string | null): string =>
+  (texto || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+
 // ─── Stepper estilo PreInscripcion ────────────────────────────────────────────
 interface StepItem {
   label: string;
@@ -106,102 +159,89 @@ function VacacionalStepper({
   const theme = useTheme();
   const isDark = theme.palette.mode === "dark";
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
-  const current = steps[activeStep] || steps[0];
 
   return (
-    <Box>
-      <Box sx={{ mb: 3, textAlign: "center" }}>
-        <Typography
-          variant={isMobile ? "h5" : "h4"}
-          fontWeight={800}
+    <Stepper
+      activeStep={activeStep}
+      alternativeLabel
+      connector={
+        <StepConnector
           sx={{
-            fontFamily: "'Montserrat', sans-serif",
-            color: current.color,
-            mb: 0.5,
+            top: isMobile ? 18 : 20,
+            "& .MuiStepConnector-line": {
+              borderTopWidth: 2,
+              borderColor: isDark ? "rgba(255,255,255,0.14)" : "rgba(1, 87, 155, 0.18)",
+            },
+            "&.Mui-active .MuiStepConnector-line, &.Mui-completed .MuiStepConnector-line": {
+              borderColor: "#10b981",
+            },
           }}
-        >
-          Paso {activeStep + 1} de {steps.length}
-        </Typography>
-        <Typography
-          variant="body1"
-          color="text.secondary"
-          fontWeight={600}
-          sx={{ fontFamily: "'Montserrat', sans-serif" }}
-        >
-          {current.label}
-        </Typography>
-      </Box>
+        />
+      }
+    >
+      {steps.map((step, index) => {
+        const isActive = index === activeStep;
+        const isCompleted = index < activeStep;
+        const StepIcon = step.icon;
 
-      <Stepper
-        activeStep={activeStep}
-        alternativeLabel
-        sx={{
-          "& .MuiStepConnector-line": {
-            display: "none",
-          },
-        }}
-      >
-        {steps.map((step, index) => {
-          const isActive = index === activeStep;
-          const isCompleted = index < activeStep;
-          const StepIcon = step.icon;
-
-          return (
-            <Step key={step.label}>
-              <StepLabel
-                sx={{
-                  "& .MuiStepLabel-label": {
-                    fontFamily: "'Montserrat', sans-serif",
-                    color: isCompleted
+        return (
+          <Step key={step.label}>
+            <StepLabel
+              sx={{
+                "& .MuiStepLabel-label": {
+                  mt: 0.75,
+                  fontFamily: "'Montserrat', sans-serif",
+                  color: isCompleted
+                    ? step.color
+                    : isActive
+                    ? isDark
+                      ? "#ffffff"
+                      : "#0f172a"
+                    : theme.palette.text.secondary,
+                  fontWeight: isActive || isCompleted ? 800 : 500,
+                  fontSize: isMobile ? "0.7rem" : "0.8rem",
+                },
+              }}
+              StepIconComponent={() => (
+                <Box
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    width: isMobile ? 36 : 40,
+                    height: isMobile ? 36 : 40,
+                    borderRadius: "50%",
+                    background: isActive
+                      ? `linear-gradient(135deg, ${step.color}, ${step.color}dd)`
+                      : isCompleted
+                      ? alpha(step.color, 0.16)
+                      : isDark
+                      ? "rgba(255,255,255,0.06)"
+                      : "rgba(255,255,255,0.9)",
+                    color: isActive
+                      ? "#fff"
+                      : isCompleted
                       ? step.color
-                      : isActive
-                      ? theme.palette.text.primary
                       : theme.palette.text.secondary,
-                    fontWeight: isActive || isCompleted ? 700 : 500,
-                    fontSize: isMobile ? "0.75rem" : "0.875rem",
-                  },
-                }}
-                StepIconComponent={() => (
-                  <Box
-                    sx={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      width: isMobile ? 48 : 56,
-                      height: isMobile ? 48 : 56,
-                      borderRadius: "50%",
-                      background: isActive
-                        ? `linear-gradient(135deg, ${step.color}, ${step.color}dd)`
-                        : isCompleted
-                        ? `${step.color}20`
-                        : isDark
-                        ? "#334155"
-                        : "#e2e8f0",
-                      color: isActive
-                        ? "#fff"
-                        : isCompleted
-                        ? step.color
-                        : theme.palette.text.disabled,
-                      border: isActive
-                        ? `3px solid ${step.color}`
-                        : isCompleted
-                        ? `2px solid ${step.color}40`
-                        : `2px solid ${isDark ? "#475569" : "#cbd5e1"}`,
-                      boxShadow: isActive ? `0 8px 25px ${step.color}40` : "none",
-                      transition: "all 0.3s ease",
-                    }}
-                  >
-                    <StepIcon sx={{ fontSize: isMobile ? 22 : 26 }} />
-                  </Box>
-                )}
-              >
-                {step.label}
-              </StepLabel>
-            </Step>
-          );
-        })}
-      </Stepper>
-    </Box>
+                    border: isActive
+                      ? `2px solid ${step.color}`
+                      : isCompleted
+                      ? `2px solid ${alpha(step.color, 0.5)}`
+                      : `1.5px solid ${isDark ? "rgba(255,255,255,0.16)" : "rgba(1, 87, 155, 0.2)"}`,
+                    boxShadow: isActive ? `0 6px 18px ${alpha(step.color, 0.35)}` : "none",
+                    transition: "all 0.25s ease",
+                  }}
+                >
+                  <StepIcon sx={{ fontSize: isMobile ? 18 : 20 }} />
+                </Box>
+              )}
+            >
+              {step.label}
+            </StepLabel>
+          </Step>
+        );
+      })}
+    </Stepper>
   );
 }
 
@@ -246,6 +286,9 @@ function InscripcionContent() {
   const [tiempoRestante, setTiempoRestante] = useState<number>(30 * 60);
   const [cursosSeleccionados, setCursosSeleccionados] = useState<number[]>([]);
   const [preseleccionAplicada, setPreseleccionAplicada] = useState(false);
+  const [mostrarCatalogo, setMostrarCatalogo] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [diasFiltro, setDiasFiltro] = useState<string>("todos");
   const [ciDebounced, setCiDebounced] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -285,10 +328,15 @@ function InscripcionContent() {
       );
       if (validIds.length > 0) {
         setCursosSeleccionados(validIds);
+        setMostrarCatalogo(Boolean(paqueteGuiaId));
+      } else {
+        setMostrarCatalogo(true);
       }
+    } else {
+      setMostrarCatalogo(true);
     }
     setPreseleccionAplicada(true);
-  }, [cursoParam, cursosParam, cursos, loadingCursos, preseleccionAplicada]);
+  }, [cursoParam, cursosParam, paqueteGuiaId, cursos, loadingCursos, preseleccionAplicada]);
 
   // Debounce del CI para consultar cursos previos pagados del periodo
   useEffect(() => {
@@ -310,6 +358,32 @@ function InscripcionContent() {
   const cursosSeleccionadosData = cursos.filter((c) =>
     cursosSeleccionados.includes(c.id)
   );
+  const cursosRestantes = useMemo(
+    () => cursos.filter((c) => !cursosSeleccionados.includes(c.id)),
+    [cursos, cursosSeleccionados]
+  );
+  const opcionesDias = useMemo(() => {
+    const set = new Set<string>();
+    cursosRestantes.forEach((c) => {
+      const label = formatDiasCortos(c.dias_semana);
+      if (label) set.add(label);
+    });
+    return Array.from(set);
+  }, [cursosRestantes]);
+  const cursosRestantesFiltrados = useMemo(() => {
+    const q = normalizarTexto(searchQuery);
+    return cursosRestantes.filter((curso) => {
+      if (diasFiltro !== "todos" && formatDiasCortos(curso.dias_semana) !== diasFiltro) {
+        return false;
+      }
+      if (!q) return true;
+      const haystack = normalizarTexto(
+        `${curso.nombre} ${curso.descripcion || ""} ${curso.dias_semana || ""} ${formatDiasCortos(curso.dias_semana)} ${formatHoraCorta(curso.hora_inicio)} ${formatHoraCorta(curso.hora_fin)}`
+      );
+      return haystack.includes(q);
+    });
+  }, [cursosRestantes, searchQuery, diasFiltro]);
+  const catalogoAbierto = mostrarCatalogo || cursosSeleccionados.length === 0;
   const cursosPrevios = cotizacionServidor?.cursos_previos ?? 0;
 
   // Cálculo instantáneo (0ms) combinado con cursos_previos reales del backend
@@ -528,10 +602,19 @@ function InscripcionContent() {
     return (
       <Box sx={{ minHeight: "100vh", background: pageBackground }}>
         <Navbar />
-        <Container maxWidth="lg" sx={{ pt: { xs: 16, md: 20 }, pb: 10 }}>
-          <Skeleton variant="rectangular" height={180} sx={{ borderRadius: "24px", mb: 4 }} />
-          <Skeleton variant="rectangular" height={500} sx={{ borderRadius: "24px" }} />
-        </Container>
+        <Box
+          sx={{
+            width: "100%",
+            maxWidth: "1600px",
+            mx: "auto",
+            px: { xs: 2.5, sm: 4, md: 6, lg: 8 },
+            pt: { xs: 15, md: 17.5 },
+            pb: 10,
+          }}
+        >
+          <Skeleton variant="rectangular" height={110} sx={{ borderRadius: "20px", mb: 4 }} />
+          <Skeleton variant="rectangular" height={460} sx={{ borderRadius: "20px" }} />
+        </Box>
       </Box>
     );
   }
@@ -844,6 +927,7 @@ function InscripcionContent() {
         background: pageBackground,
         color: isDark ? "#ffffff" : "#0f172a",
         position: "relative",
+        pb: { xs: 10, lg: 0 },
       }}
     >
       <link
@@ -853,99 +937,101 @@ function InscripcionContent() {
 
       <Navbar subtitle="Inscripción en Línea" />
 
-      {/* Resplandor radial superior */}
+      {/* Header full-bleed con título + stepper compacto */}
       <Box
         sx={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          height: "420px",
+          width: "100%",
+          pt: { xs: 15, md: 17.5 },
+          pb: { xs: 3, md: 3.5 },
           background: isDark
-            ? "radial-gradient(ellipse at top, rgba(1, 87, 155, 0.18), transparent 70%)"
-            : "radial-gradient(ellipse at top, rgba(1, 87, 155, 0.08), transparent 70%)",
-          zIndex: 0,
-          pointerEvents: "none",
+            ? "linear-gradient(135deg, #020c1b 0%, #071b33 50%, #091229 100%)"
+            : "linear-gradient(135deg, #edf6ff 0%, #e0f2fe 48%, #f8fafc 100%)",
+          borderBottom: `1px solid ${
+            isDark ? "rgba(56, 189, 248, 0.14)" : "rgba(1, 87, 155, 0.12)"
+          }`,
         }}
-      />
-
-      <Container
-        maxWidth="lg"
-        sx={{ flex: 1, position: "relative", zIndex: 1, pt: { xs: 15, md: 18 }, pb: 10 }}
       >
-        {/* Botón volver + Encabezado */}
-        <Box sx={{ mb: 4 }}>
-          <Button
-            variant="text"
-            startIcon={<ArrowBack />}
-            onClick={() => router.push("/cursos-vacacionales")}
-            sx={{
-              fontFamily: "'Montserrat', sans-serif",
-              fontWeight: 700,
-              textTransform: "none",
-              color: isDark ? "#facc15" : "#01579b",
-              mb: 2,
-              "&:hover": { bgcolor: alpha(isDark ? "#facc15" : "#01579b", 0.08) },
-            }}
-          >
-            Volver a Cursos Vacacionales
-          </Button>
+        <Box
+          sx={{
+            width: "100%",
+            maxWidth: "1600px",
+            mx: "auto",
+            px: { xs: 2.5, sm: 4, md: 6, lg: 8 },
+          }}
+        >
+          <Grid container spacing={{ xs: 2.5, lg: 4 }} alignItems="center">
+            <Grid size={{ xs: 12, lg: 6 }}>
+              <Button
+                variant="text"
+                size="small"
+                startIcon={<ArrowBack />}
+                onClick={() => router.push("/cursos-vacacionales")}
+                sx={{
+                  fontFamily: "'Montserrat', sans-serif",
+                  fontWeight: 700,
+                  textTransform: "none",
+                  color: isDark ? "#facc15" : "#01579b",
+                  px: 1,
+                  ml: -1,
+                  mb: 0.75,
+                  "&:hover": { bgcolor: alpha(isDark ? "#facc15" : "#01579b", 0.08) },
+                }}
+              >
+                Volver a Cursos Vacacionales
+              </Button>
+              <Typography
+                variant="h4"
+                fontWeight={900}
+                sx={{
+                  fontFamily: "'Montserrat', sans-serif",
+                  color: isDark ? "#ffffff" : "#01579b",
+                  fontSize: { xs: "1.45rem", md: "1.85rem" },
+                  letterSpacing: "-0.02em",
+                  lineHeight: 1.15,
+                  mb: 0.5,
+                }}
+              >
+                Arma tu inscripción vacacional
+              </Typography>
+              <Typography
+                variant="body2"
+                sx={{
+                  fontFamily: "'Montserrat', sans-serif",
+                  color: isDark ? "rgba(255,255,255,0.72)" : "#475569",
+                  fontWeight: 500,
+                }}
+              >
+                {periodo?.nombre
+                  ? `${periodo.nombre} · Combina cursos y aplicamos la mejor tarifa automáticamente`
+                  : "Elige tus cursos y calculamos automáticamente la mejor tarifa disponible"}
+              </Typography>
+            </Grid>
 
-          <Box sx={{ textAlign: "center" }}>
-            <Chip
-              icon={<Savings />}
-              label={periodo?.nombre ? `INSCRIPCIÓN · ${periodo.nombre.toUpperCase()}` : "ARMÁ TU INSCRIPCIÓN"}
-              sx={{
-                fontFamily: "'Montserrat', sans-serif",
-                fontWeight: 800,
-                fontSize: "0.75rem",
-                letterSpacing: "0.08em",
-                mb: 1.5,
-                bgcolor: isDark ? "rgba(250, 204, 21, 0.12)" : "rgba(1, 87, 155, 0.08)",
-                color: isDark ? "#facc15" : "#01579b",
-                border: `1px solid ${
-                  isDark ? "rgba(250, 204, 21, 0.3)" : "rgba(1, 87, 155, 0.2)"
-                }`,
-              }}
-            />
-
-            <Typography
-              variant="h3"
-              fontWeight={900}
-              sx={{
-                fontFamily: "'Montserrat', sans-serif",
-                background: isDark
-                  ? "linear-gradient(135deg, #facc15 0%, #f59e0b 100%)"
-                  : "linear-gradient(135deg, #0288d1 0%, #01579b 100%)",
-                WebkitBackgroundClip: "text",
-                WebkitTextFillColor: "transparent",
-                mb: 1,
-                fontSize: { xs: "1.8rem", md: "2.5rem" },
-              }}
-            >
-              Arma tu Inscripción Vacacional
-            </Typography>
-
-            <Typography
-              variant="body1"
-              color="text.secondary"
-              sx={{ fontFamily: "'Montserrat', sans-serif", maxWidth: 660, mx: "auto" }}
-            >
-              Elige los cursos que desees sin límite; calculamos automáticamente la mejor tarifa y acumulamos tus cursos previos por CI en el periodo.
-            </Typography>
-          </Box>
+            <Grid size={{ xs: 12, lg: 6 }}>
+              <VacacionalStepper activeStep={activeStep} steps={STEPS} />
+            </Grid>
+          </Grid>
         </Box>
+      </Box>
 
-        {/* Stepper */}
-        <Paper elevation={0} sx={{ ...paperStyle, mb: 4, p: { xs: 2.5, md: 3.5 } }}>
-          <VacacionalStepper activeStep={activeStep} steps={STEPS} />
-        </Paper>
-
-        <Grid container spacing={3.5} alignItems="flex-start">
+      {/* Contenido principal full-width hasta 1600px */}
+      <Box
+        sx={{
+          flex: 1,
+          width: "100%",
+          maxWidth: "1600px",
+          mx: "auto",
+          px: { xs: 2.5, sm: 4, md: 6, lg: 8 },
+          py: { xs: 3.5, md: 4.5 },
+          position: "relative",
+          zIndex: 1,
+        }}
+      >
+        <Grid container spacing={{ xs: 3, lg: 4 }} alignItems="flex-start">
           {/* Formulario Principal */}
-          <Grid size={{ xs: 12, md: 8 }}>
-            <Paper elevation={0} sx={paperStyle}>
-              <Fade in key={activeStep} timeout={350}>
+          <Grid size={{ xs: 12, lg: 8 }}>
+            <Paper elevation={0} sx={{ ...paperStyle, p: { xs: 2.5, md: 3.5 } }}>
+              <Fade in key={activeStep} timeout={300}>
                 <Box>
                   {/* STEP 0: Carrito Libre de Cursos */}
                   {activeStep === 0 && (
@@ -962,290 +1048,1070 @@ function InscripcionContent() {
                           </Typography>
                           <Typography variant="body2">
                             {paqueteGuia.tipo_regla === "precio_unitario_desde"
-                              ? `Selecciona ${paqueteGuia.cantidad_cursos} o más cursos (sumando los que ya pagaste en este periodo) y cada curso baja a Bs. ${Number(paqueteGuia.precio).toFixed(2)}.`
-                              : `Selecciona ${paqueteGuia.cantidad_cursos} cursos para obtener el precio de Bs. ${Number(paqueteGuia.precio).toFixed(2)} — o elige más/menos libremente y te aplicaremos la mejor tarifa disponible.`}
+                              ? `Selecciona ${paqueteGuia.cantidad_cursos} o más cursos (sumando los que ya pagaste en este periodo) y cada curso baja a Bs. ${formatPrecio(paqueteGuia.precio)}.`
+                              : `Selecciona ${paqueteGuia.cantidad_cursos} cursos para obtener el precio de Bs. ${formatPrecio(paqueteGuia.precio)} — o elige más/menos libremente y te aplicaremos la mejor tarifa disponible.`}
                           </Typography>
                         </Alert>
+                      )}
+
+                      {/* ── SECCIÓN A: Cursos elegidos (siempre arriba y bien visible) ── */}
+                      {cursosSeleccionadosData.length > 0 ? (
+                        <Box
+                          sx={{
+                            p: { xs: 2, sm: 2.5 },
+                            mb: 3,
+                            borderRadius: "18px",
+                            border: "1.5px solid #10b981",
+                            bgcolor: isDark
+                              ? "rgba(16, 185, 129, 0.07)"
+                              : "rgba(16, 185, 129, 0.04)",
+                          }}
+                        >
+                          <Stack
+                            direction={{ xs: "column", sm: "row" }}
+                            alignItems={{ xs: "flex-start", sm: "center" }}
+                            justifyContent="space-between"
+                            spacing={1.5}
+                            sx={{ mb: 2 }}
+                          >
+                            <Stack direction="row" alignItems="center" spacing={1}>
+                              <CheckCircle sx={{ color: "#10b981", fontSize: 22 }} />
+                              <Typography
+                                variant="subtitle1"
+                                sx={{
+                                  fontFamily: "'Montserrat', sans-serif",
+                                  fontWeight: 800,
+                                  color: isDark ? "#ffffff" : "#0f172a",
+                                }}
+                              >
+                                Cursos elegidos ({cursosSeleccionadosData.length})
+                              </Typography>
+                              {cursosPrevios > 0 && (
+                                <Chip
+                                  label={`${cotizacion.total_acumulado} acumulados`}
+                                  size="small"
+                                  color="info"
+                                  variant="outlined"
+                                  sx={{ fontWeight: 700, height: 22 }}
+                                />
+                              )}
+                            </Stack>
+
+                            <Button
+                              variant="contained"
+                              size="small"
+                              endIcon={<ArrowForward />}
+                              onClick={handleNext}
+                              sx={{
+                                fontFamily: "'Montserrat', sans-serif",
+                                borderRadius: "10px",
+                                textTransform: "none",
+                                fontWeight: 800,
+                                px: 2.2,
+                                py: 0.8,
+                                background: isDark
+                                  ? "linear-gradient(135deg, #facc15 0%, #f59e0b 100%)"
+                                  : "linear-gradient(135deg, #0288d1 0%, #01579b 100%)",
+                                color: isDark ? "#111827" : "#ffffff",
+                                boxShadow: "none",
+                                "&:hover": {
+                                  boxShadow: isDark
+                                    ? "0 6px 16px rgba(250, 204, 21, 0.3)"
+                                    : "0 6px 16px rgba(2, 136, 209, 0.25)",
+                                },
+                              }}
+                            >
+                              Continuar
+                            </Button>
+                          </Stack>
+
+                          <Stack spacing={1.5}>
+                            {cursosSeleccionadosData.map((curso) => {
+                              const usaTarifaVolumen =
+                                cotizacion.regla_aplicada?.tipo_regla === "precio_unitario_desde";
+                              return (
+                                <Box
+                                  key={curso.id}
+                                  sx={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: { xs: 1.5, sm: 2 },
+                                    p: { xs: 1.25, sm: 1.5 },
+                                    borderRadius: "14px",
+                                    bgcolor: isDark ? "rgba(15, 23, 42, 0.65)" : "#ffffff",
+                                    border: `1px solid ${
+                                      isDark
+                                        ? "rgba(16, 185, 129, 0.28)"
+                                        : "rgba(16, 185, 129, 0.22)"
+                                    }`,
+                                    flexWrap: { xs: "wrap", sm: "nowrap" },
+                                  }}
+                                >
+                                  <Box
+                                    sx={{
+                                      width: { xs: 88, sm: 128 },
+                                      flexShrink: 0,
+                                      aspectRatio: "16 / 9",
+                                      borderRadius: "10px",
+                                      overflow: "hidden",
+                                      bgcolor: isDark ? "#0b1426" : "#f1f5f9",
+                                      display: "flex",
+                                      alignItems: "center",
+                                      justifyContent: "center",
+                                    }}
+                                  >
+                                    {curso.foto_url ? (
+                                      <Box
+                                        component="img"
+                                        src={curso.foto_url}
+                                        alt={curso.nombre}
+                                        sx={{
+                                          width: "100%",
+                                          height: "100%",
+                                          objectFit: "contain",
+                                          display: "block",
+                                        }}
+                                      />
+                                    ) : (
+                                      <School sx={{ fontSize: 32, color: "#0288d1", opacity: 0.6 }} />
+                                    )}
+                                  </Box>
+
+                                  <Box sx={{ flex: 1, minWidth: 140 }}>
+                                    <Typography
+                                      variant="subtitle1"
+                                      sx={{
+                                        fontFamily: "'Montserrat', sans-serif",
+                                        fontWeight: 800,
+                                        lineHeight: 1.25,
+                                        fontSize: { xs: "0.92rem", sm: "1rem" },
+                                        mb: 0.7,
+                                      }}
+                                    >
+                                      {curso.nombre}
+                                    </Typography>
+                                    <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
+                                      {curso.dias_semana && (
+                                        <Box
+                                          sx={{
+                                            display: "inline-flex",
+                                            alignItems: "center",
+                                            gap: 0.45,
+                                            px: 1,
+                                            py: 0.3,
+                                            borderRadius: "7px",
+                                            bgcolor: isDark
+                                              ? "rgba(56, 189, 248, 0.12)"
+                                              : "rgba(1, 87, 155, 0.07)",
+                                            color: isDark ? "#7dd3fc" : "#01579b",
+                                            fontSize: "0.72rem",
+                                            fontWeight: 700,
+                                            fontFamily: "'Montserrat', sans-serif",
+                                          }}
+                                        >
+                                          <CalendarMonth sx={{ fontSize: 13 }} />
+                                          {formatDiasCortos(curso.dias_semana)}
+                                        </Box>
+                                      )}
+                                      {curso.hora_inicio && (
+                                        <Box
+                                          sx={{
+                                            display: "inline-flex",
+                                            alignItems: "center",
+                                            gap: 0.45,
+                                            px: 1,
+                                            py: 0.3,
+                                            borderRadius: "7px",
+                                            bgcolor: isDark ? "rgba(255,255,255,0.06)" : "#f1f5f9",
+                                            color: isDark ? "#cbd5e1" : "#475569",
+                                            fontSize: "0.72rem",
+                                            fontWeight: 700,
+                                            fontFamily: "'Montserrat', sans-serif",
+                                          }}
+                                        >
+                                          <AccessTime sx={{ fontSize: 13 }} />
+                                          {`${formatHoraCorta(curso.hora_inicio)}${
+                                            curso.hora_fin ? ` – ${formatHoraCorta(curso.hora_fin)}` : ""
+                                          }`}
+                                        </Box>
+                                      )}
+                                    </Stack>
+                                  </Box>
+
+                                  <Stack
+                                    direction={{ xs: "row", sm: "column" }}
+                                    alignItems={{ xs: "center", sm: "flex-end" }}
+                                    justifyContent="space-between"
+                                    spacing={0.5}
+                                    sx={{ width: { xs: "100%", sm: "auto" }, flexShrink: 0 }}
+                                  >
+                                    <Box sx={{ textAlign: { xs: "left", sm: "right" } }}>
+                                      {usaTarifaVolumen ? (
+                                        <Stack direction="row" spacing={0.8} alignItems="baseline">
+                                          <Typography
+                                            variant="caption"
+                                            sx={{
+                                              textDecoration: "line-through",
+                                              color: "text.secondary",
+                                              fontWeight: 600,
+                                            }}
+                                          >
+                                            Bs. {formatPrecio(curso.costo)}
+                                          </Typography>
+                                          <Typography
+                                            variant="subtitle1"
+                                            sx={{
+                                              fontFamily: "'Montserrat', sans-serif",
+                                              fontWeight: 900,
+                                              color: "#10b981",
+                                            }}
+                                          >
+                                            Bs. {formatPrecio(cotizacion.regla_aplicada!.precio)}
+                                          </Typography>
+                                        </Stack>
+                                      ) : (
+                                        <Typography
+                                          variant="subtitle1"
+                                          sx={{
+                                            fontFamily: "'Montserrat', sans-serif",
+                                            fontWeight: 900,
+                                            color: priceColor,
+                                          }}
+                                        >
+                                          Bs. {formatPrecio(curso.costo)}
+                                        </Typography>
+                                      )}
+                                    </Box>
+
+                                    <Button
+                                      size="small"
+                                      color="error"
+                                      startIcon={<Close sx={{ fontSize: "15px !important" }} />}
+                                      onClick={() => handleCursoToggle(curso.id)}
+                                      sx={{
+                                        fontFamily: "'Montserrat', sans-serif",
+                                        textTransform: "none",
+                                        fontWeight: 700,
+                                        fontSize: "0.75rem",
+                                        px: 1.2,
+                                        py: 0.3,
+                                        borderRadius: "8px",
+                                        minWidth: "auto",
+                                      }}
+                                    >
+                                      Quitar
+                                    </Button>
+                                  </Stack>
+                                </Box>
+                              );
+                            })}
+                          </Stack>
+                        </Box>
+                      ) : (
+                        <Box
+                          sx={{
+                            p: 2.5,
+                            mb: 3,
+                            borderRadius: "16px",
+                            border: `1.5px dashed ${
+                              isDark ? "rgba(56, 189, 248, 0.32)" : "rgba(1, 87, 155, 0.25)"
+                            }`,
+                            bgcolor: isDark
+                              ? "rgba(2, 136, 209, 0.06)"
+                              : "rgba(1, 87, 155, 0.03)",
+                            textAlign: "center",
+                          }}
+                        >
+                          <Typography
+                            variant="body2"
+                            sx={{
+                              fontFamily: "'Montserrat', sans-serif",
+                              fontWeight: 600,
+                              color: isDark ? "#cbd5e1" : "#334155",
+                            }}
+                          >
+                            Aún no elegiste ningún taller. Selecciona uno o más cursos de la lista de abajo para comenzar.
+                          </Typography>
+                        </Box>
                       )}
 
                       {/* Tarjeta CI para acumular cursos previos */}
                       <Paper
                         elevation={0}
                         sx={{
-                          p: 2.5,
+                          p: { xs: 2, sm: 2.5 },
                           mb: 3,
                           borderRadius: "16px",
-                          border: `1px solid ${
-                            isDark ? "rgba(56, 189, 248, 0.28)" : "rgba(2, 136, 209, 0.2)"
-                          }`,
                           bgcolor: isDark
                             ? "rgba(2, 136, 209, 0.08)"
-                            : "rgba(2, 136, 209, 0.04)",
+                            : "rgba(240, 249, 255, 0.9)",
+                          border: `1px solid ${
+                            isDark
+                              ? "rgba(56, 189, 248, 0.25)"
+                              : "rgba(2, 136, 209, 0.2)"
+                          }`,
+                          borderLeft: "4px solid #0288d1",
                         }}
                       >
-                        <Grid container spacing={2} alignItems="center">
-                          <Grid size={{ xs: 12, sm: 5 }}>
-                            <TextField
-                              label="CI del estudiante (opcional)"
-                              placeholder="Ej: 12345678"
-                              size="small"
-                              fullWidth
-                              value={formData.ci}
-                              onChange={(e) => handleChange("ci", e.target.value)}
-                              InputProps={{
-                                startAdornment: (
-                                  <Badge
+                        <Stack
+                          direction={{ xs: "column", md: "row" }}
+                          alignItems={{ xs: "stretch", md: "center" }}
+                          justifyContent="space-between"
+                          spacing={2}
+                        >
+                          {/* Icono y explicación */}
+                          <Stack direction="row" spacing={1.5} alignItems="flex-start" sx={{ flex: 1 }}>
+                            <Box
+                              sx={{
+                                width: 40,
+                                height: 40,
+                                borderRadius: "12px",
+                                flexShrink: 0,
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                bgcolor: isDark
+                                  ? "rgba(56, 189, 248, 0.16)"
+                                  : "rgba(2, 136, 209, 0.12)",
+                                color: isDark ? "#38bdf8" : "#01579b",
+                              }}
+                            >
+                              <Badge sx={{ fontSize: 20 }} />
+                            </Box>
+                            <Box>
+                              <Stack
+                                direction="row"
+                                alignItems="center"
+                                spacing={1}
+                                flexWrap="wrap"
+                                useFlexGap
+                                sx={{ mb: 0.35 }}
+                              >
+                                <Typography
+                                  variant="body2"
+                                  sx={{
+                                    fontFamily: "'Montserrat', sans-serif",
+                                    fontWeight: 800,
+                                    fontSize: "0.88rem",
+                                    color: isDark ? "#ffffff" : "#0f172a",
+                                  }}
+                                >
+                                  ¿Ya inscribiste cursos antes en este periodo?
+                                </Typography>
+                                <Chip
+                                  label="Opcional"
+                                  size="small"
+                                  sx={{
+                                    height: 20,
+                                    fontFamily: "'Montserrat', sans-serif",
+                                    fontSize: "0.66rem",
+                                    fontWeight: 700,
+                                    bgcolor: isDark
+                                      ? "rgba(255,255,255,0.08)"
+                                      : "rgba(1, 87, 155, 0.08)",
+                                    color: isDark ? "#cbd5e1" : "#01579b",
+                                  }}
+                                />
+                              </Stack>
+                              <Typography
+                                variant="caption"
+                                color="text.secondary"
+                                sx={{
+                                  fontFamily: "'Montserrat', sans-serif",
+                                  fontSize: "0.78rem",
+                                  lineHeight: 1.45,
+                                  display: "block",
+                                }}
+                              >
+                                Ingresa el CI del estudiante para acumular sus cursos previos al descuento por volumen.
+                              </Typography>
+                            </Box>
+                          </Stack>
+
+                          {/* Input limpio sin floating label */}
+                          <TextField
+                            size="small"
+                            fullWidth
+                            value={formData.ci}
+                            onChange={(e) => handleChange("ci", e.target.value)}
+                            placeholder="Ej: 12345678 (CI)"
+                            inputProps={{ "aria-label": "CI del estudiante (opcional)" }}
+                            InputProps={{
+                              startAdornment: (
+                                <InputAdornment position="start">
+                                  <Search
                                     sx={{
-                                      mr: 1,
                                       fontSize: 18,
-                                      color: isDark ? "#38bdf8" : "#01579b",
+                                      color: isDark ? "#38bdf8" : "#0288d1",
                                     }}
                                   />
-                                ),
+                                </InputAdornment>
+                              ),
+                              endAdornment:
+                                loadingCotizacion && ciDebounced.length >= 5 ? (
+                                  <InputAdornment position="end">
+                                    <CircularProgress size={16} />
+                                  </InputAdornment>
+                                ) : formData.ci ? (
+                                  <InputAdornment position="end">
+                                    <IconButton
+                                      size="small"
+                                      aria-label="Limpiar CI"
+                                      onClick={() => handleChange("ci", "")}
+                                    >
+                                      <Close sx={{ fontSize: 16 }} />
+                                    </IconButton>
+                                  </InputAdornment>
+                                ) : null,
+                            }}
+                            sx={{
+                              width: { xs: "100%", md: 280 },
+                              flexShrink: 0,
+                              "& .MuiOutlinedInput-root": {
+                                borderRadius: "12px",
+                                fontFamily: "'Montserrat', sans-serif",
+                                fontSize: "0.86rem",
+                                fontWeight: 600,
+                                bgcolor: isDark
+                                  ? "rgba(15, 23, 42, 0.75)"
+                                  : "#ffffff",
+                                "& fieldset": {
+                                  borderColor: isDark
+                                    ? "rgba(56, 189, 248, 0.3)"
+                                    : "rgba(2, 136, 209, 0.25)",
+                                },
+                                "&:hover fieldset": {
+                                  borderColor: isDark ? "#38bdf8" : "#0288d1",
+                                },
+                                "&.Mui-focused fieldset": {
+                                  borderWidth: "1.5px",
+                                  borderColor: isDark ? "#facc15" : "#01579b",
+                                },
+                              },
+                            }}
+                          />
+                        </Stack>
+
+                        {/* Feedback en vivo */}
+                        {cursosPrevios > 0 ? (
+                          <Stack
+                            direction="row"
+                            spacing={1}
+                            alignItems="center"
+                            sx={{
+                              mt: 1.75,
+                              px: 1.5,
+                              py: 1,
+                              borderRadius: "10px",
+                              bgcolor: isDark ? "rgba(16, 185, 129, 0.16)" : "#ecfdf5",
+                              border: "1px solid rgba(16, 185, 129, 0.35)",
+                            }}
+                          >
+                            <CheckCircle sx={{ fontSize: 18, color: "#10b981", flexShrink: 0 }} />
+                            <Typography
+                              variant="caption"
+                              sx={{
+                                fontFamily: "'Montserrat', sans-serif",
+                                fontWeight: 700,
+                                color: isDark ? "#6ee7b7" : "#047857",
                               }}
-                              sx={textFieldStyle}
-                            />
-                          </Grid>
-                          <Grid size={{ xs: 12, sm: 7 }}>
-                            {loadingCotizacion && ciDebounced.length >= 5 ? (
-                              <Stack direction="row" spacing={1} alignItems="center">
-                                <CircularProgress size={16} />
-                                <Typography variant="caption" color="text.secondary">
-                                  Consultando cursos previos del estudiante...
-                                </Typography>
-                              </Stack>
-                            ) : cursosPrevios > 0 ? (
-                              <Alert severity="success" sx={{ py: 0.4, borderRadius: "12px" }}>
-                                <Typography variant="caption" fontWeight={700}>
-                                  ¡Detectamos {cursosPrevios} curso(s) pagado(s) previamente! Se suman para darte el mejor precio por volumen.
-                                </Typography>
-                              </Alert>
-                            ) : (
-                              <Typography variant="caption" color="text.secondary" sx={{ display: "block", lineHeight: 1.5 }}>
-                                <strong>¿Ya inscribiste cursos antes en este periodo?</strong> Ingresa el CI del estudiante para acumular tus cursos al descuento por volumen.
-                              </Typography>
-                            )}
-                          </Grid>
-                        </Grid>
+                            >
+                              ¡Detectamos {cursosPrevios} curso(s) pagado(s) previamente! Ya se suman a tu descuento por volumen.
+                            </Typography>
+                          </Stack>
+                        ) : ciDebounced.length >= 5 && !loadingCotizacion ? (
+                          <Stack
+                            direction="row"
+                            spacing={1}
+                            alignItems="center"
+                            sx={{
+                              mt: 1.5,
+                              px: 1.5,
+                              py: 0.8,
+                              borderRadius: "10px",
+                              bgcolor: isDark
+                                ? "rgba(255,255,255,0.04)"
+                                : "rgba(255,255,255,0.8)",
+                            }}
+                          >
+                            <Info sx={{ fontSize: 16, color: "text.secondary", flexShrink: 0 }} />
+                            <Typography
+                              variant="caption"
+                              color="text.secondary"
+                              sx={{ fontFamily: "'Montserrat', sans-serif", fontWeight: 600 }}
+                            >
+                              Sin cursos previos registrados con el CI {ciDebounced} en este periodo.
+                            </Typography>
+                          </Stack>
+                        ) : null}
                       </Paper>
 
-                      {/* Header selección */}
-                      <Box
-                        sx={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          flexWrap: "wrap",
-                          gap: 1.5,
-                          mb: 2.5,
-                        }}
-                      >
-                        <Box>
-                          <Typography
-                            variant="h6"
-                            sx={{ fontFamily: "'Montserrat', sans-serif", fontWeight: 800 }}
-                          >
-                            Elige tus cursos
-                          </Typography>
-                          <Typography variant="body2" color="text.secondary">
-                            Haz clic en los talleres que quieras agregar o quitar de tu inscripción
-                          </Typography>
-                        </Box>
-                        <Chip
-                          label={`${cursosSeleccionados.length} seleccionado(s)${
-                            cursosPrevios > 0 ? ` · ${cotizacion.total_acumulado} total` : ""
-                          }`}
-                          sx={{
-                            fontFamily: "'Montserrat', sans-serif",
-                            fontWeight: 800,
-                            bgcolor:
-                              cursosSeleccionados.length > 0
-                                ? alpha("#10b981", 0.15)
-                                : alpha("#0288d1", 0.12),
-                            color:
-                              cursosSeleccionados.length > 0
-                                ? "#10b981"
-                                : isDark
-                                ? "#38bdf8"
-                                : "#01579b",
-                          }}
-                        />
-                      </Box>
+                      {/* ── SECCIÓN B: Agregar más cursos (colapsada si llegó con curso preseleccionado) ── */}
+                      {cursosRestantes.length > 0 && (
+                        <>
+                          {cursosSeleccionados.length > 0 && !mostrarCatalogo ? (
+                            <Box
+                              sx={{
+                                p: { xs: 2.5, sm: 3 },
+                                borderRadius: "18px",
+                                border: `1.5px dashed ${
+                                  isDark ? "rgba(255,255,255,0.18)" : "rgba(1, 87, 155, 0.22)"
+                                }`,
+                                bgcolor: isDark
+                                  ? "rgba(255,255,255,0.02)"
+                                  : "rgba(248, 250, 252, 0.9)",
+                                display: "flex",
+                                flexDirection: { xs: "column", sm: "row" },
+                                alignItems: { xs: "flex-start", sm: "center" },
+                                justifyContent: "space-between",
+                                gap: 2,
+                              }}
+                            >
+                              <Box>
+                                <Typography
+                                  variant="subtitle1"
+                                  sx={{
+                                    fontFamily: "'Montserrat', sans-serif",
+                                    fontWeight: 800,
+                                    mb: 0.4,
+                                  }}
+                                >
+                                  ¿Quieres agregar más cursos?
+                                </Typography>
+                                <Typography variant="body2" color="text.secondary">
+                                  {cotizacion.siguiente_nivel
+                                    ? `Agrega ${cotizacion.siguiente_nivel.faltan_cursos} curso${
+                                        cotizacion.siguiente_nivel.faltan_cursos > 1 ? "s" : ""
+                                      } más y ${
+                                        cotizacion.siguiente_nivel.tipo_regla ===
+                                        "precio_unitario_desde"
+                                          ? `todos bajan a Bs. ${formatPrecio(
+                                              cotizacion.siguiente_nivel.precio_objetivo
+                                            )} c/u.`
+                                          : `lleva ${cotizacion.siguiente_nivel.cantidad_cursos} por Bs. ${formatPrecio(
+                                              cotizacion.siguiente_nivel.precio_objetivo
+                                            )}.`
+                                      }`
+                                    : "Combina talleres en la misma inscripción y ahorra con nuestras tarifas por paquete."}
+                                </Typography>
+                              </Box>
 
-                      <Grid container spacing={2.5}>
-                        {cursos.map((curso) => {
-                          const isSelected = cursosSeleccionados.includes(curso.id);
-                          const usaTarifaVolumen =
-                            isSelected &&
-                            cotizacion.regla_aplicada?.tipo_regla === "precio_unitario_desde";
-
-                          return (
-                            <Grid size={{ xs: 12, sm: 6 }} key={curso.id}>
-                              <Card
-                                elevation={0}
-                                onClick={() => handleCursoToggle(curso.id)}
+                              <Button
+                                variant="outlined"
+                                startIcon={<Add />}
+                                endIcon={<ExpandMore />}
+                                onClick={() => setMostrarCatalogo(true)}
                                 sx={{
-                                  height: "100%",
-                                  position: "relative",
-                                  cursor: "pointer",
-                                  borderRadius: "18px",
-                                  overflow: "hidden",
-                                  border: isSelected
-                                    ? "2px solid #10b981"
-                                    : `1px solid ${
-                                        isDark ? "rgba(255,255,255,0.1)" : "rgba(15,23,42,0.08)"
-                                      }`,
-                                  bgcolor: isSelected
-                                    ? alpha("#10b981", isDark ? 0.08 : 0.04)
-                                    : isDark
-                                    ? "rgba(255,255,255,0.02)"
-                                    : "#fff",
-                                  transition: "all 0.25s ease",
+                                  fontFamily: "'Montserrat', sans-serif",
+                                  borderRadius: "12px",
+                                  textTransform: "none",
+                                  fontWeight: 800,
+                                  px: 2.5,
+                                  py: 1.1,
+                                  flexShrink: 0,
+                                  borderWidth: 1.5,
+                                  borderColor: isDark ? "#facc15" : "#01579b",
+                                  color: isDark ? "#facc15" : "#01579b",
                                   "&:hover": {
-                                    transform: "translateY(-4px)",
-                                    borderColor: isSelected
-                                      ? "#10b981"
-                                      : isDark
-                                      ? "#facc15"
-                                      : "#0288d1",
+                                    borderWidth: 1.5,
+                                    borderColor: isDark ? "#facc15" : "#01579b",
+                                    bgcolor: alpha(isDark ? "#facc15" : "#01579b", 0.08),
                                   },
                                 }}
                               >
-                                {isSelected && (
-                                  <Chip
-                                    icon={<CheckCircle sx={{ color: "#fff !important", fontSize: 15 }} />}
-                                    label="Agregado"
-                                    size="small"
-                                    sx={{
-                                      position: "absolute",
-                                      top: 10,
-                                      right: 10,
-                                      zIndex: 2,
-                                      fontWeight: 800,
-                                      bgcolor: "#10b981",
-                                      color: "#fff",
-                                      borderRadius: "50px",
-                                    }}
-                                  />
-                                )}
+                                Explorar más cursos ({cursosRestantes.length})
+                              </Button>
+                            </Box>
+                          ) : null}
 
-                                <Box
-                                  sx={{
-                                    height: 140,
-                                    background: curso.foto_url
-                                      ? "transparent"
-                                      : "linear-gradient(135deg, #01579b, #0288d1)",
-                                    overflow: "hidden",
-                                  }}
-                                >
-                                  {curso.foto_url ? (
-                                    <CardMedia
-                                      component="img"
-                                      image={curso.foto_url}
-                                      alt={curso.nombre}
-                                      sx={{ height: "100%", objectFit: "cover" }}
-                                    />
-                                  ) : (
-                                    <Box
-                                      sx={{
-                                        height: "100%",
-                                        display: "flex",
-                                        alignItems: "center",
-                                        justifyContent: "center",
-                                      }}
-                                    >
-                                      <School sx={{ fontSize: 56, color: alpha("#fff", 0.45) }} />
-                                    </Box>
-                                  )}
-                                </Box>
-
-                                <CardContent sx={{ p: 2.2 }}>
+                          <Collapse in={catalogoAbierto} unmountOnExit>
+                            <Box sx={{ mt: cursosSeleccionados.length > 0 ? 1 : 0 }}>
+                              <Stack
+                                direction="row"
+                                alignItems="center"
+                                justifyContent="space-between"
+                                flexWrap="wrap"
+                                gap={1.5}
+                                sx={{ mb: 2 }}
+                              >
+                                <Stack direction="row" alignItems="center" spacing={1}>
                                   <Typography
-                                    variant="subtitle1"
+                                    variant="h6"
+                                    sx={{ fontFamily: "'Montserrat', sans-serif", fontWeight: 800 }}
+                                  >
+                                    {cursosSeleccionados.length > 0
+                                      ? "Agregar más cursos"
+                                      : "Elige tus cursos"}
+                                  </Typography>
+                                  <Chip
+                                    label={`${cursosRestantesFiltrados.length}`}
+                                    size="small"
                                     sx={{
                                       fontFamily: "'Montserrat', sans-serif",
                                       fontWeight: 800,
-                                      mb: 1,
-                                      lineHeight: 1.25,
+                                      height: 22,
+                                      bgcolor: alpha("#0288d1", 0.12),
+                                      color: isDark ? "#38bdf8" : "#01579b",
+                                    }}
+                                  />
+                                </Stack>
+
+                                {cursosSeleccionados.length > 0 && (
+                                  <Button
+                                    size="small"
+                                    endIcon={<ExpandLess />}
+                                    onClick={() => setMostrarCatalogo(false)}
+                                    sx={{
+                                      fontFamily: "'Montserrat', sans-serif",
+                                      textTransform: "none",
+                                      fontWeight: 700,
+                                      color: isDark ? "#94a3b8" : "#64748b",
                                     }}
                                   >
-                                    {curso.nombre}
-                                  </Typography>
-                                  <Stack spacing={0.6} sx={{ mb: 1.5 }}>
-                                    {curso.dias_semana && (
-                                      <Stack direction="row" spacing={0.8} alignItems="center">
-                                        <CalendarMonth sx={{ fontSize: 16, color: "#0288d1" }} />
-                                        <Typography variant="caption" fontWeight={600}>
-                                          {curso.dias_semana}
-                                        </Typography>
-                                      </Stack>
-                                    )}
-                                    {curso.hora_inicio && (
-                                      <Stack direction="row" spacing={0.8} alignItems="center">
-                                        <AccessTime sx={{ fontSize: 16, color: "#10b981" }} />
-                                        <Typography variant="caption" fontWeight={600}>
-                                          {curso.hora_inicio} - {curso.hora_fin}
-                                        </Typography>
-                                      </Stack>
-                                    )}
-                                    <Stack direction="row" spacing={0.8} alignItems="center">
-                                      <EventSeat sx={{ fontSize: 16, color: "#f59e0b" }} />
-                                      <Typography variant="caption" fontWeight={600}>
-                                        {curso.cupos_disponibles} cupos disponibles
-                                      </Typography>
-                                    </Stack>
-                                  </Stack>
+                                    Ocultar catálogo
+                                  </Button>
+                                )}
+                              </Stack>
 
-                                  <Divider sx={{ my: 1 }} />
-                                  <Stack direction="row" alignItems="baseline" spacing={1}>
-                                    {usaTarifaVolumen ? (
-                                      <>
-                                        <Typography
-                                          variant="caption"
+                              {/* Buscador + chips de días */}
+                              <Box
+                                sx={{
+                                  display: "flex",
+                                  flexDirection: { xs: "column", md: "row" },
+                                  alignItems: { xs: "stretch", md: "center" },
+                                  justifyContent: "space-between",
+                                  gap: 1.5,
+                                  mb: 2.5,
+                                }}
+                              >
+                                <TextField
+                                  size="small"
+                                  fullWidth
+                                  value={searchQuery}
+                                  onChange={(e) => setSearchQuery(e.target.value)}
+                                  placeholder="Buscar taller, materia o nivel..."
+                                  inputProps={{ "aria-label": "Buscar cursos para agregar" }}
+                                  InputProps={{
+                                    startAdornment: (
+                                      <InputAdornment position="start">
+                                        <Search
                                           sx={{
-                                            textDecoration: "line-through",
-                                            color: "text.secondary",
-                                            fontWeight: 600,
+                                            fontSize: 18,
+                                            color: isDark ? "#94a3b8" : "#64748b",
                                           }}
+                                        />
+                                      </InputAdornment>
+                                    ),
+                                    endAdornment: searchQuery ? (
+                                      <InputAdornment position="end">
+                                        <IconButton
+                                          size="small"
+                                          aria-label="Limpiar búsqueda"
+                                          onClick={() => setSearchQuery("")}
                                         >
-                                          Bs. {Number(curso.costo).toFixed(0)}
-                                        </Typography>
-                                        <Typography
-                                          variant="subtitle1"
+                                          <Close sx={{ fontSize: 16 }} />
+                                        </IconButton>
+                                      </InputAdornment>
+                                    ) : null,
+                                  }}
+                                  sx={{
+                                    maxWidth: { md: 340 },
+                                    ...textFieldStyle,
+                                    "& .MuiOutlinedInput-root": {
+                                      ...textFieldStyle["& .MuiOutlinedInput-root"],
+                                      fontFamily: "'Montserrat', sans-serif",
+                                      fontSize: "0.85rem",
+                                      bgcolor: isDark ? "rgba(255,255,255,0.04)" : "#ffffff",
+                                    },
+                                  }}
+                                />
+
+                                {opcionesDias.length > 1 && (
+                                  <Stack direction="row" spacing={0.8} flexWrap="wrap" useFlexGap>
+                                    <Chip
+                                      label="Todos"
+                                      size="small"
+                                      onClick={() => setDiasFiltro("todos")}
+                                      sx={{
+                                        fontFamily: "'Montserrat', sans-serif",
+                                        fontWeight: 700,
+                                        borderRadius: "8px",
+                                        cursor: "pointer",
+                                        bgcolor:
+                                          diasFiltro === "todos"
+                                            ? isDark
+                                              ? "#facc15"
+                                              : "#01579b"
+                                            : isDark
+                                            ? "rgba(255,255,255,0.05)"
+                                            : "rgba(1, 87, 155, 0.07)",
+                                        color:
+                                          diasFiltro === "todos"
+                                            ? isDark
+                                              ? "#111827"
+                                              : "#ffffff"
+                                            : isDark
+                                            ? "#cbd5e1"
+                                            : "#01579b",
+                                      }}
+                                    />
+                                    {opcionesDias.map((dia) => {
+                                      const activo = diasFiltro === dia;
+                                      return (
+                                        <Chip
+                                          key={dia}
+                                          label={dia}
+                                          size="small"
+                                          onClick={() => setDiasFiltro(activo ? "todos" : dia)}
                                           sx={{
                                             fontFamily: "'Montserrat', sans-serif",
-                                            fontWeight: 900,
-                                            color: "#10b981",
+                                            fontWeight: 700,
+                                            borderRadius: "8px",
+                                            cursor: "pointer",
+                                            bgcolor: activo
+                                              ? isDark
+                                                ? "#facc15"
+                                                : "#01579b"
+                                              : isDark
+                                              ? "rgba(255,255,255,0.05)"
+                                              : "rgba(1, 87, 155, 0.07)",
+                                            color: activo
+                                              ? isDark
+                                                ? "#111827"
+                                                : "#ffffff"
+                                              : isDark
+                                              ? "#cbd5e1"
+                                              : "#01579b",
+                                          }}
+                                        />
+                                      );
+                                    })}
+                                  </Stack>
+                                )}
+                              </Box>
+
+                              {cursosRestantesFiltrados.length === 0 ? (
+                                <Paper
+                                  elevation={0}
+                                  sx={{
+                                    p: 4,
+                                    textAlign: "center",
+                                    borderRadius: "16px",
+                                    border: `1px solid ${
+                                      isDark ? "rgba(255,255,255,0.08)" : "rgba(1,87,155,0.12)"
+                                    }`,
+                                    bgcolor: isDark ? "rgba(255,255,255,0.02)" : "#f8fafc",
+                                  }}
+                                >
+                                  <Typography variant="subtitle2" fontWeight={800} mb={0.5}>
+                                    No encontramos cursos para tu búsqueda
+                                  </Typography>
+                                  <Typography variant="caption" color="text.secondary" display="block" mb={2}>
+                                    Prueba con otro término o limpia los filtros.
+                                  </Typography>
+                                  <Button
+                                    size="small"
+                                    variant="outlined"
+                                    onClick={() => {
+                                      setSearchQuery("");
+                                      setDiasFiltro("todos");
+                                    }}
+                                    sx={{
+                                      textTransform: "none",
+                                      fontWeight: 700,
+                                      borderRadius: "50px",
+                                    }}
+                                  >
+                                    Limpiar filtros
+                                  </Button>
+                                </Paper>
+                              ) : (
+                                <Grid container spacing={2}>
+                                  {cursosRestantesFiltrados.map((curso) => {
+                                    const conflicto = cursosSeleccionadosData.find(
+                                      (sel) => verificarCruceHorarioCursos(curso, sel) !== null
+                                    );
+
+                                    return (
+                                      <Grid size={{ xs: 12, sm: 6, xl: 4 }} key={curso.id}>
+                                        <Card
+                                          elevation={0}
+                                          onClick={() => handleCursoToggle(curso.id)}
+                                          sx={{
+                                            height: "100%",
+                                            display: "flex",
+                                            flexDirection: "column",
+                                            position: "relative",
+                                            cursor: conflicto ? "not-allowed" : "pointer",
+                                            opacity: conflicto ? 0.62 : 1,
+                                            borderRadius: "18px",
+                                            overflow: "hidden",
+                                            border: `1px solid ${
+                                              conflicto
+                                                ? alpha("#f59e0b", 0.5)
+                                                : isDark
+                                                ? "rgba(255,255,255,0.08)"
+                                                : "rgba(15,23,42,0.08)"
+                                            }`,
+                                            bgcolor: isDark ? "rgba(255,255,255,0.025)" : "#ffffff",
+                                            transition: "all 0.25s ease",
+                                            "&:hover": conflicto
+                                              ? {}
+                                              : {
+                                                  transform: "translateY(-4px)",
+                                                  borderColor: isDark ? "#facc15" : "#01579b",
+                                                  boxShadow: isDark
+                                                    ? "0 14px 28px -12px rgba(250, 204, 21, 0.2)"
+                                                    : "0 14px 28px -12px rgba(1, 87, 155, 0.16)",
+                                                  "& .add-curso-btn": {
+                                                    bgcolor: "#facc15",
+                                                    color: "#111827",
+                                                    borderColor: "#facc15",
+                                                  },
+                                                },
                                           }}
                                         >
-                                          Bs. {cotizacion.regla_aplicada!.precio.toFixed(0)}
-                                        </Typography>
-                                        <Chip
-                                          label="Tarifa volumen"
-                                          size="small"
-                                          color="success"
-                                          sx={{ height: 18, fontSize: "0.62rem", fontWeight: 700 }}
-                                        />
-                                      </>
-                                    ) : (
-                                      <Typography
-                                        variant="subtitle1"
-                                        sx={{
-                                          fontFamily: "'Montserrat', sans-serif",
-                                          fontWeight: 900,
-                                          color: priceColor,
-                                        }}
-                                      >
-                                        Bs. {Number(curso.costo).toFixed(0)}
-                                      </Typography>
-                                    )}
-                                  </Stack>
-                                </CardContent>
-                              </Card>
-                            </Grid>
-                          );
-                        })}
-                      </Grid>
+                                          {/* Imagen 16:9 completa sin recorte */}
+                                          <Box
+                                            sx={{
+                                              position: "relative",
+                                              width: "100%",
+                                              aspectRatio: "16 / 9",
+                                              overflow: "hidden",
+                                              bgcolor: isDark ? "#0b1426" : "#f1f5f9",
+                                            }}
+                                          >
+                                            {curso.foto_url ? (
+                                              <>
+                                                <Box
+                                                  component="img"
+                                                  src={curso.foto_url}
+                                                  alt=""
+                                                  aria-hidden="true"
+                                                  sx={{
+                                                    position: "absolute",
+                                                    inset: 0,
+                                                    width: "100%",
+                                                    height: "100%",
+                                                    objectFit: "cover",
+                                                    transform: "scale(1.16)",
+                                                    filter: isDark
+                                                      ? "blur(14px) brightness(0.45)"
+                                                      : "blur(14px) brightness(0.92)",
+                                                    opacity: isDark ? 0.8 : 0.4,
+                                                    pointerEvents: "none",
+                                                  }}
+                                                />
+                                                <CardMedia
+                                                  component="img"
+                                                  image={curso.foto_url}
+                                                  alt={curso.nombre}
+                                                  sx={{
+                                                    position: "relative",
+                                                    zIndex: 1,
+                                                    width: "100%",
+                                                    height: "100%",
+                                                    objectFit: "contain",
+                                                  }}
+                                                />
+                                              </>
+                                            ) : (
+                                              <Box
+                                                sx={{
+                                                  width: "100%",
+                                                  height: "100%",
+                                                  display: "flex",
+                                                  alignItems: "center",
+                                                  justifyContent: "center",
+                                                  background:
+                                                    "linear-gradient(135deg, #01579b, #0288d1)",
+                                                }}
+                                              >
+                                                <School sx={{ fontSize: 48, color: alpha("#fff", 0.45) }} />
+                                              </Box>
+                                            )}
+                                          </Box>
+
+                                          <CardContent
+                                            sx={{
+                                              flexGrow: 1,
+                                              p: 2,
+                                              pb: "16px !important",
+                                              display: "flex",
+                                              flexDirection: "column",
+                                            }}
+                                          >
+                                            <Typography
+                                              variant="subtitle2"
+                                              sx={{
+                                                fontFamily: "'Montserrat', sans-serif",
+                                                fontWeight: 800,
+                                                mb: 1,
+                                                lineHeight: 1.3,
+                                                minHeight: "2.6em",
+                                                fontSize: "0.95rem",
+                                                color: isDark ? "#ffffff" : "#0f172a",
+                                                display: "-webkit-box",
+                                                WebkitLineClamp: 2,
+                                                WebkitBoxOrient: "vertical",
+                                                overflow: "hidden",
+                                              }}
+                                            >
+                                              {curso.nombre}
+                                            </Typography>
+
+                                            <Stack
+                                              direction="row"
+                                              spacing={0.6}
+                                              flexWrap="wrap"
+                                              useFlexGap
+                                              sx={{ mb: conflicto ? 1 : 1.75 }}
+                                            >
+                                              {curso.dias_semana && (
+                                                <Box
+                                                  sx={{
+                                                    display: "inline-flex",
+                                                    alignItems: "center",
+                                                    gap: 0.4,
+                                                    px: 0.9,
+                                                    py: 0.3,
+                                                    borderRadius: "7px",
+                                                    bgcolor: isDark
+                                                      ? "rgba(56, 189, 248, 0.1)"
+                                                      : "rgba(1, 87, 155, 0.07)",
+                                                    color: isDark ? "#7dd3fc" : "#01579b",
+                                                    fontSize: "0.7rem",
+                                                    fontWeight: 700,
+                                                    fontFamily: "'Montserrat', sans-serif",
+                                                  }}
+                                                >
+                                                  <CalendarMonth sx={{ fontSize: 12 }} />
+                                                  {formatDiasCortos(curso.dias_semana)}
+                                                </Box>
+                                              )}
+                                              {curso.hora_inicio && (
+                                                <Box
+                                                  sx={{
+                                                    display: "inline-flex",
+                                                    alignItems: "center",
+                                                    gap: 0.4,
+                                                    px: 0.9,
+                                                    py: 0.3,
+                                                    borderRadius: "7px",
+                                                    bgcolor: isDark
+                                                      ? "rgba(255,255,255,0.06)"
+                                                      : "#f1f5f9",
+                                                    color: isDark ? "#cbd5e1" : "#475569",
+                                                    fontSize: "0.7rem",
+                                                    fontWeight: 700,
+                                                    fontFamily: "'Montserrat', sans-serif",
+                                                  }}
+                                                >
+                                                  <AccessTime sx={{ fontSize: 12 }} />
+                                                  {`${formatHoraCorta(curso.hora_inicio)}${
+                                                    curso.hora_fin
+                                                      ? ` – ${formatHoraCorta(curso.hora_fin)}`
+                                                      : ""
+                                                  }`}
+                                                </Box>
+                                              )}
+                                            </Stack>
+
+                                            {conflicto && (
+                                              <Chip
+                                                icon={
+                                                  <WarningAmber
+                                                    sx={{ fontSize: "14px !important" }}
+                                                  />
+                                                }
+                                                label={`Cruce con ${conflicto.nombre}`}
+                                                size="small"
+                                                color="warning"
+                                                variant="outlined"
+                                                sx={{
+                                                  mb: 1.5,
+                                                  height: 22,
+                                                  maxWidth: "100%",
+                                                  fontSize: "0.68rem",
+                                                  fontWeight: 700,
+                                                }}
+                                              />
+                                            )}
+
+                                            <Box
+                                              sx={{
+                                                mt: "auto",
+                                                pt: 1.4,
+                                                borderTop: `1px solid ${
+                                                  isDark
+                                                    ? "rgba(255,255,255,0.06)"
+                                                    : "rgba(15,23,42,0.06)"
+                                                }`,
+                                                display: "flex",
+                                                alignItems: "center",
+                                                justifyContent: "space-between",
+                                                gap: 1,
+                                              }}
+                                            >
+                                              <Typography
+                                                variant="subtitle1"
+                                                sx={{
+                                                  fontFamily: "'Montserrat', sans-serif",
+                                                  fontWeight: 900,
+                                                  fontSize: "1.15rem",
+                                                  color: priceColor,
+                                                }}
+                                              >
+                                                Bs. {formatPrecio(curso.costo)}
+                                              </Typography>
+
+                                              <Button
+                                                className="add-curso-btn"
+                                                size="small"
+                                                variant="outlined"
+                                                disabled={Boolean(conflicto)}
+                                                startIcon={
+                                                  conflicto ? undefined : (
+                                                    <Add sx={{ fontSize: "15px !important" }} />
+                                                  )
+                                                }
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  handleCursoToggle(curso.id);
+                                                }}
+                                                sx={{
+                                                  fontFamily: "'Montserrat', sans-serif",
+                                                  borderRadius: "50px",
+                                                  px: 1.6,
+                                                  py: 0.45,
+                                                  fontSize: "0.75rem",
+                                                  fontWeight: 800,
+                                                  textTransform: "none",
+                                                  borderWidth: 1.5,
+                                                  bgcolor: isDark
+                                                    ? "rgba(255,255,255,0.04)"
+                                                    : "rgba(1, 87, 155, 0.06)",
+                                                  borderColor: isDark
+                                                    ? "rgba(255,255,255,0.2)"
+                                                    : "rgba(1, 87, 155, 0.18)",
+                                                  color: isDark ? "#ffffff" : "#01579b",
+                                                  transition: "all 0.2s ease",
+                                                }}
+                                              >
+                                                {conflicto ? "No disponible" : "Agregar"}
+                                              </Button>
+                                            </Box>
+                                          </CardContent>
+                                        </Card>
+                                      </Grid>
+                                    );
+                                  })}
+                                </Grid>
+                              )}
+                            </Box>
+                          </Collapse>
+                        </>
+                      )}
                     </Box>
                   )}
 
@@ -1561,9 +2427,11 @@ function InscripcionContent() {
                                     {curso.nombre}
                                   </Typography>
                                   <Typography variant="caption" color="text.secondary">
-                                    {curso.dias_semana}
+                                    {formatDiasCortos(curso.dias_semana)}
                                     {curso.hora_inicio
-                                      ? ` · ${curso.hora_inicio} - ${curso.hora_fin}`
+                                      ? ` · ${formatHoraCorta(curso.hora_inicio)}${
+                                          curso.hora_fin ? ` – ${formatHoraCorta(curso.hora_fin)}` : ""
+                                        }`
                                       : ""}
                                   </Typography>
                                 </Box>
@@ -1842,260 +2710,727 @@ function InscripcionContent() {
           </Grid>
 
           {/* Sidebar Resumen Dinámico (Sticky) */}
-          <Grid size={{ xs: 12, md: 4 }}>
-            <Stack spacing={3} sx={{ position: { md: "sticky" }, top: { md: 100 } }}>
-              <Paper elevation={0} sx={{ ...paperStyle, p: 3 }}>
-                <Typography
-                  variant="overline"
-                  sx={{
-                    fontFamily: "'Montserrat', sans-serif",
-                    fontWeight: 800,
-                    letterSpacing: "0.1em",
-                    color: isDark ? "#94a3b8" : "#64748b",
-                  }}
-                >
-                  Tu Carrito ({cursosSeleccionadosData.length})
-                </Typography>
-
-                <Box sx={{ mt: 1, mb: 2 }}>
-                  {cotizacion.ahorro > 0 && (
-                    <Typography
-                      variant="body2"
-                      sx={{
-                        textDecoration: "line-through",
-                        color: "text.secondary",
-                        fontWeight: 600,
-                      }}
-                    >
-                      Bs. {cotizacion.precio_original.toFixed(2)}
-                    </Typography>
-                  )}
-                  <Typography
-                    variant="h3"
-                    sx={{
-                      fontFamily: "'Montserrat', sans-serif",
-                      fontWeight: 900,
-                      color: cotizacion.ahorro > 0 ? "#10b981" : priceColor,
-                    }}
-                  >
-                    Bs. {cotizacion.monto_final.toFixed(2)}
-                  </Typography>
-                  {cursosSeleccionadosData.length > 0 && (
-                    <Typography variant="caption" color="text.secondary" fontWeight={600}>
-                      {cursosSeleccionadosData.length} curso(s) · Bs.{" "}
-                      {cotizacion.precio_unitario_efectivo.toFixed(2)} c/u
-                    </Typography>
-                  )}
-                </Box>
-
-                {/* Badge regla aplicada */}
-                {cotizacion.regla_aplicada && (
-                  <Alert severity="success" icon={<LocalOffer />} sx={{ mb: 2, borderRadius: "12px" }}>
-                    <Typography variant="body2" fontWeight={800}>
-                      {cotizacion.regla_aplicada.nombre}
-                      {cotizacion.aplico_acumulativo ? " (acumulativo)" : ""}
-                    </Typography>
-                    {cotizacion.ahorro > 0 && (
-                      <Typography variant="caption" fontWeight={700}>
-                        ¡Ahorras Bs. {cotizacion.ahorro.toFixed(2)}! ({cotizacion.porcentaje_ahorro}% OFF)
-                      </Typography>
-                    )}
-                  </Alert>
-                )}
-
-                {/* Badge cursos previos */}
-                {cursosPrevios > 0 && (
-                  <Chip
-                    label={`${cursosPrevios} curso(s) previo(s) por CI`}
-                    color="info"
-                    size="small"
-                    variant="outlined"
-                    sx={{ mb: 2, fontWeight: 700, width: "100%" }}
-                  />
-                )}
-
-                {/* Banner siguiente nivel */}
-                {cotizacion.siguiente_nivel && (
-                  <Box
-                    sx={{
-                      p: 1.8,
-                      mb: 2,
-                      borderRadius: "12px",
-                      bgcolor: isDark
-                        ? "rgba(250, 204, 21, 0.08)"
-                        : "rgba(245, 158, 11, 0.08)",
-                      border: `1px solid ${alpha("#f59e0b", 0.35)}`,
-                    }}
-                  >
-                    <Typography
-                      variant="caption"
-                      sx={{
-                        fontFamily: "'Montserrat', sans-serif",
-                        fontWeight: 700,
-                        color: isDark ? "#facc15" : "#b45309",
-                        display: "block",
-                        lineHeight: 1.5,
-                      }}
-                    >
-                      ✨ Agrega <strong>{cotizacion.siguiente_nivel.faltan_cursos}</strong> curso
-                      {cotizacion.siguiente_nivel.faltan_cursos > 1 ? "s" : ""} más y{" "}
-                      {cotizacion.siguiente_nivel.tipo_regla === "precio_unitario_desde"
-                        ? `todos bajarán a Bs. ${cotizacion.siguiente_nivel.precio_objetivo.toFixed(2)} c/u`
-                        : `lleva ${cotizacion.siguiente_nivel.cantidad_cursos} por Bs. ${cotizacion.siguiente_nivel.precio_objetivo.toFixed(2)}`}
-                      .
-                    </Typography>
-                  </Box>
-                )}
-
-                <Divider sx={{ my: 2 }} />
-
-                {/* Lista de cursos en carrito con botón para quitar */}
-                {cursosSeleccionadosData.length === 0 ? (
-                  <Typography variant="body2" color="text.secondary" sx={{ textAlign: "center", py: 2 }}>
-                    Aún no agregaste cursos. Selecciona al menos uno para comenzar.
-                  </Typography>
-                ) : (
-                  <Stack spacing={1}>
-                    {cursosSeleccionadosData.map((curso) => (
-                      <Box
-                        key={curso.id}
-                        sx={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          gap: 1,
-                          p: 1.2,
-                          borderRadius: "10px",
-                          bgcolor: isDark ? "rgba(255,255,255,0.04)" : "rgba(1,87,155,0.04)",
-                        }}
-                      >
-                        <Box sx={{ minWidth: 0, flex: 1 }}>
-                          <Typography variant="body2" fontWeight={700} noWrap>
-                            {curso.nombre}
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary">
-                            {cotizacion.regla_aplicada?.tipo_regla === "precio_unitario_desde"
-                              ? `Bs. ${cotizacion.regla_aplicada.precio.toFixed(0)} (antes Bs. ${Number(curso.costo).toFixed(0)})`
-                              : `Bs. ${Number(curso.costo).toFixed(0)}`}
-                          </Typography>
-                        </Box>
-                        <Tooltip title="Quitar curso">
-                          <IconButton
-                            size="small"
-                            onClick={() => handleCursoToggle(curso.id)}
-                            sx={{ color: "text.secondary" }}
-                          >
-                            <Close fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      </Box>
-                    ))}
-                  </Stack>
-                )}
-              </Paper>
-
-              {/* Aviso QR al final */}
+          <Grid size={{ xs: 12, lg: 4 }}>
+            <Stack spacing={2.5} sx={{ position: { lg: "sticky" }, top: { lg: 128 } }}>
+              {/* Card Principal de Resumen / Carrito con header destacado */}
               <Paper
                 elevation={0}
                 sx={{
-                  ...paperStyle,
+                  borderRadius: "24px",
+                  overflow: "hidden",
+                  bgcolor: isDark ? "rgba(15, 23, 42, 0.9)" : "#ffffff",
+                  border: isDark
+                    ? "1.5px solid rgba(56, 189, 248, 0.28)"
+                    : "1.5px solid rgba(1, 87, 155, 0.2)",
+                  boxShadow: isDark
+                    ? "0 20px 50px rgba(0,0,0,0.55)"
+                    : "0 20px 50px -15px rgba(1, 87, 155, 0.22)",
+                }}
+              >
+                {/* Header con degradado institucional */}
+                <Box
+                  sx={{
+                    p: 2.8,
+                    position: "relative",
+                    overflow: "hidden",
+                    background: isDark
+                      ? "linear-gradient(145deg, #0b2545 0%, #01579b 100%)"
+                      : "linear-gradient(145deg, #01579b 0%, #0277bd 55%, #0288d1 100%)",
+                    color: "#ffffff",
+                  }}
+                >
+                  <Box
+                    aria-hidden="true"
+                    sx={{
+                      position: "absolute",
+                      top: -45,
+                      right: -45,
+                      width: 140,
+                      height: 140,
+                      borderRadius: "50%",
+                      background:
+                        "radial-gradient(circle, rgba(250, 204, 21, 0.26), transparent 70%)",
+                      pointerEvents: "none",
+                    }}
+                  />
+
+                  <Box sx={{ position: "relative", zIndex: 1 }}>
+                    <Stack
+                      direction="row"
+                      alignItems="center"
+                      justifyContent="space-between"
+                      spacing={1}
+                    >
+                      <Stack direction="row" alignItems="center" spacing={1}>
+                        <ShoppingCart sx={{ fontSize: 18, color: "#facc15" }} />
+                        <Typography
+                          variant="overline"
+                          sx={{
+                            fontFamily: "'Montserrat', sans-serif",
+                            fontWeight: 800,
+                            letterSpacing: "0.1em",
+                            fontSize: "0.72rem",
+                            lineHeight: 1,
+                            color: "rgba(255,255,255,0.9)",
+                          }}
+                        >
+                          Resumen de inscripción
+                        </Typography>
+                      </Stack>
+                      <Chip
+                        label={`${cursosSeleccionadosData.length} ${
+                          cursosSeleccionadosData.length === 1 ? "curso" : "cursos"
+                        }`}
+                        size="small"
+                        sx={{
+                          height: 24,
+                          bgcolor: "#facc15",
+                          color: "#111827",
+                          fontFamily: "'Montserrat', sans-serif",
+                          fontWeight: 800,
+                          fontSize: "0.72rem",
+                          borderRadius: "50px",
+                        }}
+                      />
+                    </Stack>
+
+                    <Box sx={{ mt: 1.8 }}>
+                      {cotizacion.ahorro > 0 && (
+                        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.4 }}>
+                          <Typography
+                            variant="body2"
+                            sx={{
+                              textDecoration: "line-through",
+                              color: "rgba(255,255,255,0.7)",
+                              fontWeight: 600,
+                            }}
+                          >
+                            Bs. {formatPrecio(cotizacion.precio_original)}
+                          </Typography>
+                          <Chip
+                            label={`-${cotizacion.porcentaje_ahorro}% OFF`}
+                            size="small"
+                            sx={{
+                              height: 22,
+                              bgcolor: "#10b981",
+                              color: "#ffffff",
+                              fontWeight: 800,
+                              fontSize: "0.7rem",
+                              borderRadius: "50px",
+                            }}
+                          />
+                        </Stack>
+                      )}
+                      <Typography
+                        variant="h3"
+                        sx={{
+                          fontFamily: "'Montserrat', sans-serif",
+                          fontWeight: 900,
+                          fontSize: "2.35rem",
+                          lineHeight: 1.05,
+                          letterSpacing: "-0.02em",
+                          color: "#ffffff",
+                        }}
+                      >
+                        Bs. {formatPrecio(cotizacion.monto_final)}
+                      </Typography>
+                      {cursosSeleccionadosData.length > 0 && (
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            fontFamily: "'Montserrat', sans-serif",
+                            color: "rgba(255,255,255,0.85)",
+                            fontWeight: 600,
+                            display: "block",
+                            mt: 0.5,
+                          }}
+                        >
+                          Bs. {formatPrecio(cotizacion.precio_unitario_efectivo)} por curso
+                        </Typography>
+                      )}
+                    </Box>
+                  </Box>
+                </Box>
+
+                {/* Cuerpo del carrito */}
+                <Box sx={{ p: 2.5 }}>
+                  {/* Badge regla aplicada */}
+                  {cotizacion.regla_aplicada && (
+                    <Box
+                      sx={{
+                        p: 1.5,
+                        mb: 2,
+                        borderRadius: "12px",
+                        bgcolor: isDark ? "rgba(16, 185, 129, 0.14)" : "#ecfdf5",
+                        border: "1px solid rgba(16, 185, 129, 0.35)",
+                        display: "flex",
+                        alignItems: "flex-start",
+                        gap: 1.1,
+                      }}
+                    >
+                      <LocalOffer sx={{ fontSize: 18, color: "#10b981", mt: 0.2, flexShrink: 0 }} />
+                      <Box>
+                        <Typography
+                          variant="body2"
+                          sx={{
+                            fontFamily: "'Montserrat', sans-serif",
+                            fontWeight: 800,
+                            color: isDark ? "#34d399" : "#047857",
+                            lineHeight: 1.25,
+                          }}
+                        >
+                          {cotizacion.regla_aplicada.nombre}
+                          {cotizacion.aplico_acumulativo ? " (acumulativo)" : ""}
+                        </Typography>
+                        {cotizacion.ahorro > 0 && (
+                          <Typography
+                            variant="caption"
+                            sx={{
+                              fontWeight: 700,
+                              color: isDark ? "#6ee7b7" : "#059669",
+                            }}
+                          >
+                            ¡Ahorras Bs. {formatPrecio(cotizacion.ahorro)}!
+                          </Typography>
+                        )}
+                      </Box>
+                    </Box>
+                  )}
+
+                  {/* Badge cursos previos */}
+                  {cursosPrevios > 0 && (
+                    <Chip
+                      label={`${cursosPrevios} curso(s) previo(s) por CI`}
+                      color="info"
+                      size="small"
+                      variant="outlined"
+                      sx={{ mb: 2, fontWeight: 700, width: "100%" }}
+                    />
+                  )}
+
+                  {/* Banner llamativo de siguiente nivel / upsell */}
+                  {cotizacion.siguiente_nivel && (
+                    <Box
+                      sx={{
+                        p: 1.8,
+                        mb: 2,
+                        borderRadius: "14px",
+                        border: "1.5px solid #f59e0b",
+                        background: isDark
+                          ? "linear-gradient(135deg, rgba(245, 158, 11, 0.18), rgba(250, 204, 21, 0.08))"
+                          : "linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)",
+                      }}
+                    >
+                      <Stack direction="row" alignItems="center" spacing={0.6} sx={{ mb: 0.5 }}>
+                        <Bolt sx={{ fontSize: 15, color: isDark ? "#facc15" : "#d97706" }} />
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            fontFamily: "'Montserrat', sans-serif",
+                            fontWeight: 900,
+                            fontSize: "0.68rem",
+                            letterSpacing: "0.08em",
+                            color: isDark ? "#facc15" : "#b45309",
+                          }}
+                        >
+                          MEJORA TU TARIFA
+                        </Typography>
+                      </Stack>
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          fontFamily: "'Montserrat', sans-serif",
+                          fontWeight: 700,
+                          color: isDark ? "#fef3c7" : "#78350f",
+                          display: "block",
+                          lineHeight: 1.5,
+                        }}
+                      >
+                        Agrega <strong>{cotizacion.siguiente_nivel.faltan_cursos}</strong> curso
+                        {cotizacion.siguiente_nivel.faltan_cursos > 1 ? "s" : ""} más y{" "}
+                        {cotizacion.siguiente_nivel.tipo_regla === "precio_unitario_desde"
+                          ? `todos bajarán a Bs. ${formatPrecio(
+                              cotizacion.siguiente_nivel.precio_objetivo
+                            )} c/u`
+                          : `lleva ${
+                              cotizacion.siguiente_nivel.cantidad_cursos
+                            } por Bs. ${formatPrecio(
+                              cotizacion.siguiente_nivel.precio_objetivo
+                            )}`}
+                        .
+                      </Typography>
+                      {activeStep === 0 && !catalogoAbierto && cursosRestantes.length > 0 && (
+                        <Button
+                          size="small"
+                          startIcon={<Add sx={{ fontSize: "15px !important" }} />}
+                          onClick={() => setMostrarCatalogo(true)}
+                          sx={{
+                            mt: 1.1,
+                            fontFamily: "'Montserrat', sans-serif",
+                            textTransform: "none",
+                            fontWeight: 800,
+                            fontSize: "0.75rem",
+                            borderRadius: "8px",
+                            px: 1.4,
+                            py: 0.35,
+                            bgcolor: isDark ? "rgba(250, 204, 21, 0.2)" : "rgba(217, 119, 6, 0.14)",
+                            color: isDark ? "#facc15" : "#92400e",
+                            "&:hover": {
+                              bgcolor: isDark ? "rgba(250, 204, 21, 0.3)" : "rgba(217, 119, 6, 0.22)",
+                            },
+                          }}
+                        >
+                          Agregar curso
+                        </Button>
+                      )}
+                    </Box>
+                  )}
+
+                  {/* Lista de cursos en carrito */}
+                  {cursosSeleccionadosData.length === 0 ? (
+                    <Box
+                      sx={{
+                        textAlign: "center",
+                        py: 2.5,
+                        px: 1.5,
+                        borderRadius: "12px",
+                        border: `1px dashed ${
+                          isDark ? "rgba(255,255,255,0.14)" : "rgba(1,87,155,0.2)"
+                        }`,
+                      }}
+                    >
+                      <Typography variant="body2" color="text.secondary" fontWeight={600}>
+                        Aún no agregaste cursos. Selecciona al menos uno para comenzar.
+                      </Typography>
+                    </Box>
+                  ) : (
+                    <Stack spacing={1}>
+                      {cursosSeleccionadosData.map((curso) => (
+                        <Box
+                          key={curso.id}
+                          sx={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 1.2,
+                            p: 1.3,
+                            borderRadius: "12px",
+                            border: `1px solid ${
+                              isDark ? "rgba(255,255,255,0.08)" : "rgba(15, 23, 42, 0.08)"
+                            }`,
+                            bgcolor: isDark ? "rgba(255,255,255,0.03)" : "#f8fafc",
+                          }}
+                        >
+                          <Box
+                            sx={{
+                              width: 7,
+                              height: 7,
+                              borderRadius: "50%",
+                              bgcolor: "#10b981",
+                              flexShrink: 0,
+                            }}
+                          />
+                          <Box sx={{ minWidth: 0, flex: 1 }}>
+                            <Typography variant="body2" fontWeight={800} noWrap>
+                              {curso.nombre}
+                            </Typography>
+                            {(curso.dias_semana || curso.hora_inicio) && (
+                              <Typography
+                                variant="caption"
+                                color="text.secondary"
+                                display="block"
+                                noWrap
+                              >
+                                {[
+                                  formatDiasCortos(curso.dias_semana),
+                                  curso.hora_inicio
+                                    ? `${formatHoraCorta(curso.hora_inicio)}${
+                                        curso.hora_fin ? ` – ${formatHoraCorta(curso.hora_fin)}` : ""
+                                      }`
+                                    : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </Typography>
+                            )}
+                            <Typography
+                              variant="caption"
+                              fontWeight={800}
+                              color={
+                                cotizacion.regla_aplicada?.tipo_regla === "precio_unitario_desde"
+                                  ? "success.main"
+                                  : priceColor
+                              }
+                            >
+                              {cotizacion.regla_aplicada?.tipo_regla === "precio_unitario_desde"
+                                ? `Bs. ${formatPrecio(cotizacion.regla_aplicada.precio)} (antes Bs. ${formatPrecio(curso.costo)})`
+                                : `Bs. ${formatPrecio(curso.costo)}`}
+                            </Typography>
+                          </Box>
+                          <Tooltip title="Quitar curso">
+                            <IconButton
+                              size="small"
+                              onClick={() => handleCursoToggle(curso.id)}
+                              sx={{
+                                color: "text.secondary",
+                                "&:hover": { color: "error.main" },
+                              }}
+                            >
+                              <Close fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        </Box>
+                      ))}
+                    </Stack>
+                  )}
+
+                  {/* CTA Principal */}
+                  {activeStep < STEPS.length - 1 ? (
+                    <Button
+                      fullWidth
+                      variant="contained"
+                      endIcon={<ArrowForward />}
+                      disabled={activeStep === 0 && cursosSeleccionadosData.length === 0}
+                      onClick={handleNext}
+                      sx={{
+                        ...buttonStyle,
+                        mt: 2.5,
+                        py: 1.45,
+                        bgcolor: "#facc15",
+                        color: "#111827",
+                        fontWeight: 900,
+                        fontSize: "0.95rem",
+                        boxShadow: "0 8px 22px rgba(250, 204, 21, 0.36)",
+                        "&:hover": {
+                          bgcolor: "#f59e0b",
+                          transform: "translateY(-2px)",
+                          boxShadow: "0 12px 26px rgba(245, 158, 11, 0.42)",
+                        },
+                      }}
+                    >
+                      {activeStep === 0 ? "Continuar con mis datos" : "Revisar y pagar"}
+                    </Button>
+                  ) : (
+                    <Button
+                      fullWidth
+                      variant="contained"
+                      disabled={isInscribiendo}
+                      startIcon={
+                        isInscribiendo ? (
+                          <CircularProgress size={18} color="inherit" />
+                        ) : (
+                          <QrCode2 />
+                        )
+                      }
+                      onClick={handleSubmit}
+                      sx={{
+                        ...buttonStyle,
+                        mt: 2.5,
+                        py: 1.45,
+                        background: "linear-gradient(135deg, #10b981 0%, #059669 100%)",
+                        color: "#ffffff",
+                        fontWeight: 900,
+                        fontSize: "0.95rem",
+                        boxShadow: "0 8px 22px rgba(16, 185, 129, 0.38)",
+                        "&:hover": {
+                          background: "linear-gradient(135deg, #059669 0%, #047857 100%)",
+                          transform: "translateY(-2px)",
+                        },
+                      }}
+                    >
+                      {isInscribiendo ? "Generando QR..." : "Generar QR de Pago"}
+                    </Button>
+                  )}
+                </Box>
+              </Paper>
+
+              {/* Aviso QR al final (resaltado) */}
+              <Paper
+                elevation={0}
+                sx={{
+                  borderRadius: "18px",
                   p: 2.5,
-                  border: `1.5px dashed ${
-                    isDark ? "rgba(250, 204, 21, 0.45)" : "rgba(1, 87, 155, 0.3)"
+                  bgcolor: isDark ? "rgba(250, 204, 21, 0.07)" : "#fffbeb",
+                  border: `1px solid ${
+                    isDark ? "rgba(250, 204, 21, 0.25)" : "rgba(245, 158, 11, 0.35)"
                   }`,
-                  bgcolor: isDark ? "rgba(250, 204, 21, 0.05)" : "rgba(1, 87, 155, 0.03)",
+                  borderLeft: "4px solid #f59e0b",
                 }}
               >
                 <Stack direction="row" spacing={1.5} alignItems="flex-start">
                   <Box
                     sx={{
-                      width: 38,
-                      height: 38,
-                      borderRadius: "10px",
+                      width: 40,
+                      height: 40,
+                      borderRadius: "11px",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
                       flexShrink: 0,
-                      bgcolor: isDark ? "rgba(250, 204, 21, 0.14)" : "rgba(1, 87, 155, 0.1)",
-                      color: priceColor,
+                      bgcolor: isDark ? "rgba(250, 204, 21, 0.16)" : "rgba(245, 158, 11, 0.16)",
+                      color: isDark ? "#facc15" : "#b45309",
                     }}
                   >
                     <QrCode2 sx={{ fontSize: 22 }} />
                   </Box>
                   <Box>
                     <Typography
+                      variant="caption"
+                      sx={{
+                        fontFamily: "'Montserrat', sans-serif",
+                        fontWeight: 800,
+                        fontSize: "0.68rem",
+                        letterSpacing: "0.06em",
+                        color: isDark ? "#facc15" : "#b45309",
+                        display: "block",
+                        mb: 0.3,
+                      }}
+                    >
+                      PAGO 100% EN LÍNEA · BANCO BISA
+                    </Typography>
+                    <Typography
                       variant="subtitle2"
                       sx={{ fontFamily: "'Montserrat', sans-serif", fontWeight: 800, mb: 0.4 }}
                     >
-                      Pago con QR al finalizar
+                      Pago automático con QR al finalizar
                     </Typography>
                     <Typography
                       variant="caption"
                       color="text.secondary"
                       sx={{ lineHeight: 1.5, display: "block" }}
                     >
-                      Al completar el último paso, se generará automáticamente tu código QR de Banco BISA (SIP) para realizar el pago.
+                      Sin subir comprobantes: al confirmar generamos tu QR SIP válido por 30 minutos con validación automática.
                     </Typography>
                   </Box>
                 </Stack>
               </Paper>
 
-              {/* Ayuda */}
-              <Paper elevation={0} sx={{ ...paperStyle, p: 3 }}>
+              {/* Ayuda accionable */}
+              <Paper elevation={0} sx={{ ...paperStyle, p: 2.5 }}>
                 <Typography
                   variant="subtitle2"
-                  sx={{ fontFamily: "'Montserrat', sans-serif", fontWeight: 800, mb: 2 }}
+                  sx={{ fontFamily: "'Montserrat', sans-serif", fontWeight: 800, mb: 1.8 }}
                 >
                   ¿Necesitas Ayuda?
                 </Typography>
-                <Stack spacing={1.5}>
-                  <Stack direction="row" alignItems="center" spacing={1.5}>
-                    <Avatar
+                <Stack spacing={1.25}>
+                  <Box
+                    component="a"
+                    href="https://wa.me/59169624189"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    sx={{
+                      textDecoration: "none",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 1.2,
+                      p: 1.5,
+                      borderRadius: "14px",
+                      bgcolor: isDark ? "rgba(16, 185, 129, 0.12)" : "#ecfdf5",
+                      border: "1px solid rgba(16, 185, 129, 0.35)",
+                      transition: "all 0.2s ease",
+                      "&:hover": {
+                        transform: "translateY(-2px)",
+                        borderColor: "#10b981",
+                      },
+                    }}
+                  >
+                    <Stack direction="row" alignItems="center" spacing={1.2}>
+                      <Avatar
+                        sx={{
+                          bgcolor: "#10b981",
+                          color: "#ffffff",
+                          width: 34,
+                          height: 34,
+                        }}
+                      >
+                        <Phone sx={{ fontSize: 17 }} />
+                      </Avatar>
+                      <Box>
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            color: isDark ? "#6ee7b7" : "#047857",
+                            fontWeight: 700,
+                            display: "block",
+                          }}
+                        >
+                          WhatsApp directo
+                        </Typography>
+                        <Typography
+                          variant="body2"
+                          sx={{
+                            fontWeight: 800,
+                            color: isDark ? "#ffffff" : "#064e3b",
+                          }}
+                        >
+                          +591 69624189
+                        </Typography>
+                      </Box>
+                    </Stack>
+                    <Chip
+                      label="Escribir"
+                      size="small"
                       sx={{
-                        bgcolor: alpha("#10b981", 0.14),
-                        color: "#10b981",
-                        width: 36,
-                        height: 36,
+                        height: 24,
+                        bgcolor: "#10b981",
+                        color: "#ffffff",
+                        fontWeight: 800,
+                        fontSize: "0.7rem",
+                        borderRadius: "50px",
+                        pointerEvents: "none",
                       }}
-                    >
-                      <Phone sx={{ fontSize: 18 }} />
-                    </Avatar>
-                    <Box>
-                      <Typography variant="caption" color="text.secondary" display="block">
-                        WhatsApp / Teléfono
-                      </Typography>
-                      <Typography variant="body2" fontWeight={700}>
-                        +591 69624189
-                      </Typography>
-                    </Box>
-                  </Stack>
+                    />
+                  </Box>
 
-                  <Stack direction="row" alignItems="center" spacing={1.5}>
+                  <Box
+                    component="a"
+                    href="mailto:lavozdecristochighschool@gmail.com"
+                    sx={{
+                      textDecoration: "none",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 1.2,
+                      px: 1.2,
+                      py: 1,
+                      borderRadius: "12px",
+                      color: "inherit",
+                      transition: "background-color 0.2s ease",
+                      "&:hover": {
+                        bgcolor: isDark ? "rgba(255,255,255,0.05)" : "rgba(1,87,155,0.05)",
+                      },
+                    }}
+                  >
                     <Avatar
                       sx={{
                         bgcolor: alpha("#0288d1", 0.14),
                         color: isDark ? "#38bdf8" : "#01579b",
-                        width: 36,
-                        height: 36,
+                        width: 34,
+                        height: 34,
                       }}
                     >
-                      <Email sx={{ fontSize: 18 }} />
+                      <Email sx={{ fontSize: 17 }} />
                     </Avatar>
-                    <Box>
+                    <Box sx={{ minWidth: 0 }}>
                       <Typography variant="caption" color="text.secondary" display="block">
                         Correo Electrónico
                       </Typography>
-                      <Typography variant="caption" fontWeight={700}>
+                      <Typography variant="caption" fontWeight={700} noWrap display="block">
                         lavozdecristochighschool@gmail.com
                       </Typography>
                     </Box>
-                  </Stack>
+                  </Box>
                 </Stack>
               </Paper>
             </Stack>
           </Grid>
         </Grid>
-      </Container>
+      </Box>
+
+      {/* Barra fija inferior para mobile/tablet */}
+      {!inscripcionCreada && (
+        <Box
+          sx={{
+            display: { xs: "flex", lg: "none" },
+            position: "fixed",
+            bottom: 0,
+            left: 0,
+            right: 0,
+            zIndex: 40,
+            px: 2.5,
+            py: 1.5,
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 2,
+            bgcolor: isDark ? "rgba(15, 23, 42, 0.96)" : "rgba(255, 255, 255, 0.96)",
+            backdropFilter: "blur(12px)",
+            borderTop: `1px solid ${
+              isDark ? "rgba(56, 189, 248, 0.2)" : "rgba(1, 87, 155, 0.16)"
+            }`,
+            boxShadow: "0 -10px 30px rgba(0, 0, 0, 0.14)",
+          }}
+        >
+          <Box sx={{ minWidth: 0 }}>
+            <Stack direction="row" alignItems="center" spacing={0.8}>
+              <Typography
+                variant="h6"
+                sx={{
+                  fontFamily: "'Montserrat', sans-serif",
+                  fontWeight: 900,
+                  lineHeight: 1.1,
+                  color: cotizacion.ahorro > 0 ? "#10b981" : priceColor,
+                }}
+              >
+                Bs. {formatPrecio(cotizacion.monto_final)}
+              </Typography>
+              {cotizacion.ahorro > 0 && (
+                <Chip
+                  label={`-${cotizacion.porcentaje_ahorro}%`}
+                  size="small"
+                  sx={{
+                    height: 20,
+                    bgcolor: "#10b981",
+                    color: "#fff",
+                    fontWeight: 800,
+                    fontSize: "0.65rem",
+                  }}
+                />
+              )}
+            </Stack>
+            <Typography variant="caption" color="text.secondary" fontWeight={600}>
+              {cursosSeleccionadosData.length}{" "}
+              {cursosSeleccionadosData.length === 1 ? "curso" : "cursos"}
+            </Typography>
+          </Box>
+
+          {activeStep < STEPS.length - 1 ? (
+            <Button
+              variant="contained"
+              endIcon={<ArrowForward />}
+              disabled={activeStep === 0 && cursosSeleccionadosData.length === 0}
+              onClick={handleNext}
+              sx={{
+                fontFamily: "'Montserrat', sans-serif",
+                borderRadius: "12px",
+                textTransform: "none",
+                fontWeight: 900,
+                px: 2.8,
+                py: 1.1,
+                flexShrink: 0,
+                bgcolor: "#facc15",
+                color: "#111827",
+                boxShadow: "0 6px 16px rgba(250, 204, 21, 0.35)",
+                "&:hover": { bgcolor: "#f59e0b" },
+              }}
+            >
+              Continuar
+            </Button>
+          ) : (
+            <Button
+              variant="contained"
+              disabled={isInscribiendo}
+              startIcon={
+                isInscribiendo ? <CircularProgress size={16} color="inherit" /> : <QrCode2 />
+              }
+              onClick={handleSubmit}
+              sx={{
+                fontFamily: "'Montserrat', sans-serif",
+                borderRadius: "12px",
+                textTransform: "none",
+                fontWeight: 900,
+                px: 2.5,
+                py: 1.1,
+                flexShrink: 0,
+                background: "linear-gradient(135deg, #10b981, #059669)",
+                color: "#ffffff",
+              }}
+            >
+              {isInscribiendo ? "Generando..." : "Generar QR"}
+            </Button>
+          )}
+        </Box>
+      )}
 
       <Footer />
     </Box>
@@ -2106,9 +3441,17 @@ export default function InscripcionPage() {
   return (
     <Suspense
       fallback={
-        <Container maxWidth="lg" sx={{ py: 8 }}>
+        <Box
+          sx={{
+            width: "100%",
+            maxWidth: "1600px",
+            mx: "auto",
+            px: { xs: 2.5, sm: 4, md: 6, lg: 8 },
+            py: 8,
+          }}
+        >
           <Skeleton variant="rectangular" height={600} sx={{ borderRadius: "24px" }} />
-        </Container>
+        </Box>
       }
     >
       <InscripcionContent />
