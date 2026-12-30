@@ -18,6 +18,9 @@ import {
   alpha,
   Pagination,
   Fade,
+  TextField,
+  InputAdornment,
+  IconButton,
 } from "@mui/material";
 import {
   EventAvailable,
@@ -25,7 +28,6 @@ import {
   CalendarMonth,
   Star,
   AccessTime,
-  EventSeat,
   Savings,
   EmojiEvents,
   GridView,
@@ -35,8 +37,9 @@ import {
   MenuBook,
   Palette,
   Science,
+  Search,
+  Close,
   ChevronRight as ChevronRightIcon,
-  RocketLaunch as RocketLaunchIcon,
 } from "@mui/icons-material";
 import { keyframes } from "@mui/system";
 import { useRouter } from "next/navigation";
@@ -67,28 +70,63 @@ const fadeIn = keyframes`
   to { opacity: 1; }
 `;
 
-const glowPulse = keyframes`
+const pulseDot = keyframes`
   0%, 100% {
-    text-shadow:
-      0 0 10px rgba(250, 204, 21, 0.5),
-      0 0 20px rgba(250, 204, 21, 0.4),
-      0 0 30px rgba(250, 204, 21, 0.2);
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55);
   }
   50% {
-    text-shadow:
-      0 0 20px rgba(250, 204, 21, 0.8),
-      0 0 30px rgba(250, 204, 21, 0.6),
-      0 0 40px rgba(250, 204, 21, 0.3);
+    opacity: 0.85;
+    box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
   }
-`;
-
-const float = keyframes`
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-8px); }
 `;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const MINI_CARD_ICONS = [School, MenuBook, Palette, Science, EmojiEvents];
+
+const DIA_ABREV: Record<string, string> = {
+  lunes: "Lun",
+  martes: "Mar",
+  miercoles: "Mié",
+  miércoles: "Mié",
+  jueves: "Jue",
+  viernes: "Vie",
+  sabado: "Sáb",
+  sábado: "Sáb",
+  domingo: "Dom",
+};
+
+const formatDiasCortos = (dias?: string | null): string => {
+  if (!dias) return "";
+  return dias
+    .split(",")
+    .map((d) => {
+      const clean = d.trim();
+      const key = clean.toLowerCase();
+      return DIA_ABREV[key] || (clean ? clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase() : "");
+    })
+    .filter(Boolean)
+    .join(" · ");
+};
+
+const formatHoraCorta = (hora?: string | null): string => {
+  if (!hora) return "";
+  const match = hora.trim().match(/^(\d{1,2}:\d{2})/);
+  return match ? match[1] : hora.trim();
+};
+
+const formatPrecio = (valor: number | string): string => {
+  const num = Number(valor);
+  if (!Number.isFinite(num)) return String(valor);
+  return num % 1 === 0 ? num.toFixed(0) : num.toFixed(2);
+};
+
+const normalizarTexto = (texto?: string | null): string =>
+  (texto || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
 
 interface CursoImageFrameProps {
   fotoUrl: string | null;
@@ -193,8 +231,8 @@ const PaqueteCard: React.FC<PaqueteCardProps> = ({
   const palette = esVolumen
     ? PACKAGE_ACCENTS[3]
     : esMasPopular
-    ? PACKAGE_ACCENTS[2]
-    : PACKAGE_ACCENTS[index % PACKAGE_ACCENTS.length];
+      ? PACKAGE_ACCENTS[2]
+      : PACKAGE_ACCENTS[index % PACKAGE_ACCENTS.length];
   const accentColor = isDark ? palette.dark : palette.light;
 
   const precioRegla = Number(paquete.precio);
@@ -264,16 +302,15 @@ const PaqueteCard: React.FC<PaqueteCardProps> = ({
             overflow: "hidden",
             background: isDark
               ? `radial-gradient(circle at 50% 45%, ${alpha(accentColor, 0.2)}, ${alpha(
-                  accentColor,
-                  0.04
-                )} 72%)`
+                accentColor,
+                0.04
+              )} 72%)`
               : `radial-gradient(circle at 50% 45%, ${alpha(accentColor, 0.13)}, ${alpha(
-                  accentColor,
-                  0.03
-                )} 72%)`,
-            borderBottom: `1px solid ${
-              isDark ? "rgba(255,255,255,0.05)" : "rgba(15, 23, 42, 0.05)"
-            }`,
+                accentColor,
+                0.03
+              )} 72%)`,
+            borderBottom: `1px solid ${isDark ? "rgba(255,255,255,0.05)" : "rgba(15, 23, 42, 0.05)"
+              }`,
           }}
         >
           {/* Marca de agua editorial sutil */}
@@ -575,6 +612,8 @@ export default function CursosVacacionalesPage() {
 
   const [vistaGrid, setVistaGrid] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [diasFiltro, setDiasFiltro] = useState<string>("todos");
   const [mounted, setMounted] = useState(false);
 
   const { periodo, isLoading: loadingPeriodo, hayPeriodoActivo } = usePeriodoActivo();
@@ -624,14 +663,87 @@ export default function CursosVacacionalesPage() {
   const precioBaseUnitario = paqueteUno
     ? Number(paqueteUno.precio)
     : cursos.length > 0
-    ? cursos.reduce((acc, c) => acc + Number(c.costo || 0), 0) / cursos.length
-    : 0;
+      ? cursos.reduce((acc, c) => acc + Number(c.costo || 0), 0) / cursos.length
+      : 0;
+
+  // Ordenar ofertas: mayor ahorro / destacadas ("Top") primero, hasta la opción base
+  const paquetesOrdenados = useMemo(() => {
+    const getMetrics = (p: PaqueteVacacional) => {
+      const esVolumen = p.tipo_regla === "precio_unitario_desde";
+      const precioRegla = Number(p.precio);
+      const precioUnitario = esVolumen
+        ? precioRegla
+        : p.cantidad_cursos > 0
+          ? precioRegla / p.cantidad_cursos
+          : precioRegla;
+      const porcentajeAhorro =
+        precioBaseUnitario > 0
+          ? Math.max(0, ((precioBaseUnitario - precioUnitario) / precioBaseUnitario) * 100)
+          : 0;
+      const esDestacado = esVolumen || p.cantidad_cursos === 3 ? 1 : 0;
+      return { precioUnitario, porcentajeAhorro, esDestacado };
+    };
+
+    return [...paquetes].sort((a, b) => {
+      const ma = getMetrics(a);
+      const mb = getMetrics(b);
+      if (Math.abs(mb.porcentajeAhorro - ma.porcentajeAhorro) > 0.5) {
+        return mb.porcentajeAhorro - ma.porcentajeAhorro;
+      }
+      if (mb.esDestacado !== ma.esDestacado) {
+        return mb.esDestacado - ma.esDestacado;
+      }
+      if (b.cantidad_cursos !== a.cantidad_cursos) {
+        return b.cantidad_cursos - a.cantidad_cursos;
+      }
+      return ma.precioUnitario - mb.precioUnitario;
+    });
+  }, [paquetes, precioBaseUnitario]);
+
+  const costosPositivos = cursos
+    .map((c) => Number(c.costo))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  const precioMinimo =
+    costosPositivos.length > 0
+      ? Math.min(...costosPositivos)
+      : precioBaseUnitario > 0
+        ? precioBaseUnitario
+        : 0;
+
+  const opcionesDias = useMemo(() => {
+    const set = new Set<string>();
+    cursos.forEach((c) => {
+      const label = formatDiasCortos(c.dias_semana);
+      if (label) set.add(label);
+    });
+    return Array.from(set);
+  }, [cursos]);
+
+  const cursosFiltrados = useMemo(() => {
+    const q = normalizarTexto(searchQuery);
+    return cursos.filter((curso) => {
+      if (diasFiltro !== "todos" && formatDiasCortos(curso.dias_semana) !== diasFiltro) {
+        return false;
+      }
+      if (!q) return true;
+      const haystack = normalizarTexto(
+        `${curso.nombre} ${curso.descripcion || ""} ${curso.dias_semana || ""} ${formatDiasCortos(curso.dias_semana)} ${formatHoraCorta(curso.hora_inicio)} ${formatHoraCorta(curso.hora_fin)}`
+      );
+      return haystack.includes(q);
+    });
+  }, [cursos, searchQuery, diasFiltro]);
 
   // Paginación (12 cursos por página)
   const cursosPerPage = 12;
-  const totalPages = Math.ceil(cursos.length / cursosPerPage);
+  const totalPages = Math.ceil(cursosFiltrados.length / cursosPerPage);
   const startIndex = (currentPage - 1) * cursosPerPage;
-  const cursosPaginados = cursos.slice(startIndex, startIndex + cursosPerPage);
+  const cursosPaginados = cursosFiltrados.slice(startIndex, startIndex + cursosPerPage);
+
+  const handleLimpiarFiltros = () => {
+    setSearchQuery("");
+    setDiasFiltro("todos");
+    setCurrentPage(1);
+  };
 
   const handlePageChange = (_event: React.ChangeEvent<unknown>, value: number) => {
     setCurrentPage(value);
@@ -641,12 +753,12 @@ export default function CursosVacacionalesPage() {
   const periodoRango =
     periodo?.fecha_inicio && periodo?.fecha_fin
       ? `${new Date(periodo.fecha_inicio).toLocaleDateString("es-ES", {
-          day: "2-digit",
-          month: "short",
-        })} - ${new Date(periodo.fecha_fin).toLocaleDateString("es-ES", {
-          day: "2-digit",
-          month: "short",
-        })}`
+        day: "2-digit",
+        month: "short",
+      })} - ${new Date(periodo.fecha_fin).toLocaleDateString("es-ES", {
+        day: "2-digit",
+        month: "short",
+      })}`
       : "Inscripciones Abiertas";
 
   if (!mounted) return null;
@@ -659,16 +771,25 @@ export default function CursosVacacionalesPage() {
     return (
       <Box sx={{ width: "100%", minHeight: "100vh", background: pageBackground }}>
         <Navbar />
-        <Container maxWidth="lg" sx={{ pt: { xs: 16, md: 20 }, pb: 10 }}>
-          <Skeleton variant="rectangular" height={340} sx={{ borderRadius: 4, mb: 5 }} />
+        <Box
+          sx={{
+            width: "100%",
+            maxWidth: "1600px",
+            mx: "auto",
+            px: { xs: 2.5, sm: 4, md: 6, lg: 8 },
+            pt: { xs: 13, md: 15 },
+            pb: 10,
+          }}
+        >
+          <Skeleton variant="rectangular" height={280} sx={{ borderRadius: "20px", mb: 5 }} />
           <Grid container spacing={3}>
-            {[1, 2, 3].map((i) => (
-              <Grid size={{ xs: 12, md: 4 }} key={i}>
+            {[1, 2, 3, 4].map((i) => (
+              <Grid size={{ xs: 12, sm: 6, md: 4, lg: 3 }} key={i}>
                 <Skeleton variant="rectangular" height={360} sx={{ borderRadius: "18px" }} />
               </Grid>
             ))}
           </Grid>
-        </Container>
+        </Box>
       </Box>
     );
   }
@@ -757,346 +878,516 @@ export default function CursosVacacionalesPage() {
       {/* Navbar */}
       <Navbar subtitle={periodo?.nombre || "Cursos Vacacionales"} />
 
-      {/* Fondo radial sutil como en PreInscripcion */}
+      {/* ======================================================== */}
+      {/* HERO SECTION FULL-BLEED 100%                             */}
+      {/* ======================================================== */}
       <Box
         sx={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          height: "520px",
+          width: "100%",
+          position: "relative",
+          overflow: "hidden",
+          pt: { xs: 13, md: 15 },
+          pb: { xs: 5, md: 6.5 },
           background: isDark
-            ? "radial-gradient(ellipse at top, rgba(1, 87, 155, 0.18), transparent 70%)"
-            : "radial-gradient(ellipse at top, rgba(1, 87, 155, 0.08), transparent 70%)",
-          zIndex: 0,
-          pointerEvents: "none",
+            ? "linear-gradient(135deg, #020c1b 0%, #071b33 50%, #091229 100%)"
+            : "linear-gradient(135deg, #edf6ff 0%, #e0f2fe 48%, #f8fafc 100%)",
+          borderBottom: `1px solid ${isDark ? "rgba(56, 189, 248, 0.14)" : "rgba(1, 87, 155, 0.12)"
+            }`,
         }}
-      />
+      >
+        {/* Brillos radiales decorativos a lo ancho */}
+        <Box
+          aria-hidden="true"
+          sx={{
+            position: "absolute",
+            top: "-30%",
+            right: "-8%",
+            width: { xs: 320, md: 560 },
+            height: { xs: 320, md: 560 },
+            borderRadius: "50%",
+            background: isDark
+              ? "radial-gradient(circle, rgba(2, 136, 209, 0.2), transparent 68%)"
+              : "radial-gradient(circle, rgba(2, 136, 209, 0.14), transparent 68%)",
+            pointerEvents: "none",
+          }}
+        />
+        <Box
+          aria-hidden="true"
+          sx={{
+            position: "absolute",
+            bottom: "-40%",
+            left: "-6%",
+            width: { xs: 280, md: 480 },
+            height: { xs: 280, md: 480 },
+            borderRadius: "50%",
+            background: isDark
+              ? "radial-gradient(circle, rgba(250, 204, 21, 0.1), transparent 70%)"
+              : "radial-gradient(circle, rgba(250, 204, 21, 0.14), transparent 70%)",
+            pointerEvents: "none",
+          }}
+        />
 
-      <Container maxWidth="lg" sx={{ position: "relative", zIndex: 1, pt: { xs: 15, md: 18 } }}>
-        {/* ======================================================== */}
-        {/* HERO SECTION (Inspirado en PreInscripcion)               */}
-        {/* ======================================================== */}
         <Box
           sx={{
-            textAlign: "center",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: 2.5,
-            px: { xs: 2, md: 4 },
-            pb: 6,
+            width: "100%",
+            maxWidth: "1600px",
+            mx: "auto",
+            px: { xs: 2.5, sm: 4, md: 6, lg: 8 },
+            position: "relative",
+            zIndex: 1,
+            animation: `${fadeInUp} 0.55s ease-out forwards`,
           }}
         >
-          {/* Badge superior animado */}
-          <Chip
-            icon={<RocketLaunchIcon sx={{ color: "#facc15 !important" }} />}
-            label={`CURSOS VACACIONALES · ${periodo?.nombre?.toUpperCase() || "TEMPORADA"}`}
-            sx={{
-              fontFamily: "'Montserrat', sans-serif",
-              fontWeight: 800,
-              fontSize: { xs: "0.75rem", sm: "0.85rem" },
-              letterSpacing: "0.08em",
-              px: 2,
-              py: 2.2,
-              borderRadius: "50px",
-              bgcolor: isDark ? "rgba(250, 204, 21, 0.12)" : "rgba(1, 87, 155, 0.08)",
-              color: isDark ? "#facc15" : "#01579b",
-              border: `1.5px solid ${
-                isDark ? "rgba(250, 204, 21, 0.3)" : "rgba(1, 87, 155, 0.2)"
-              }`,
-              boxShadow: "0 4px 15px rgba(0,0,0,0.06)",
-              animation: `${fadeInUp} 0.6s ease-out forwards`,
-              "& .MuiChip-icon": {
-                animation: `${float} 2s ease-in-out infinite`,
-              },
-            }}
-          />
-
-          {/* Título Principal */}
-          <Box sx={{ animation: `${fadeInUp} 0.8s ease-out forwards` }}>
-            <Typography
-              variant="h1"
-              sx={{
-                fontFamily: "'Montserrat', sans-serif",
-                fontSize: { xs: "1.9rem", sm: "2.6rem", md: "3.4rem" },
-                fontWeight: 900,
-                color: isDark ? "#ffffff" : "#01579b",
-                textTransform: "uppercase",
-                letterSpacing: "0.03em",
-                lineHeight: 1.2,
-                mb: 1,
-              }}
-            >
-              {periodo?.nombre || "Cursos Vacacionales"}
-            </Typography>
-
-            <Typography
-              variant="h2"
-              sx={{
-                fontFamily: "'Montserrat', sans-serif",
-                fontSize: { xs: "1.6rem", sm: "2.2rem", md: "2.8rem" },
-                fontWeight: 900,
-                color: "#facc15",
-                textTransform: "uppercase",
-                letterSpacing: "0.04em",
-                lineHeight: 1.2,
-                animation: `${glowPulse} 3s ease-in-out infinite`,
-              }}
-            >
-              Aprende, Crea y Diviértete
-            </Typography>
-
-            <Box
-              sx={{
-                width: 120,
-                height: 4,
-                background: "linear-gradient(90deg, #01579b, #facc15)",
-                mx: "auto",
-                borderRadius: 2,
-                mt: 2.5,
-                mb: 1,
-              }}
-            />
-          </Box>
-
-          {/* Subtítulo descriptivo */}
-          <Typography
-            variant="body1"
-            sx={{
-              fontFamily: "'Montserrat', sans-serif",
-              maxWidth: 720,
-              color: isDark ? "rgba(255, 255, 255, 0.8)" : "#475569",
-              lineHeight: 1.8,
-              fontSize: { xs: "1rem", md: "1.15rem" },
-              px: 2,
-              animation: `${fadeIn} 0.8s ease forwards 0.3s`,
-            }}
-          >
-            {periodo?.descripcion ||
-              "Aprovecha las vacaciones para reforzar conocimientos, descubrir nuevas habilidades y disfrutar de una experiencia formativa única."}
-          </Typography>
-
-          {/* Botones de Acción */}
-          <Box
-            sx={{
-              display: "flex",
-              gap: 2.5,
-              flexWrap: "wrap",
-              justifyContent: "center",
-              mt: 2,
-              animation: `${fadeInUp} 0.8s ease forwards 0.4s`,
-            }}
-          >
-            <Button
-              variant="contained"
-              onClick={() => router.push("/cursos-vacacionales/inscripcion")}
-              startIcon={<EventAvailable />}
-              sx={{
-                fontFamily: "'Montserrat', sans-serif",
-                backgroundColor: "#facc15",
-                color: "#111827",
-                px: 4.5,
-                py: 1.6,
-                fontSize: "0.95rem",
-                fontWeight: 900,
-                borderRadius: "12px",
-                textTransform: "none",
-                letterSpacing: "0.02em",
-                boxShadow: "0px 6px 20px rgba(250, 204, 21, 0.35)",
-                "&:hover": {
-                  backgroundColor: "#f59e0b",
-                  transform: "translateY(-3px)",
-                  boxShadow: "0px 10px 25px rgba(249, 168, 37, 0.45)",
-                },
-                transition: "all 0.3s ease",
-              }}
-            >
-              Armar mi inscripción
-            </Button>
-
-            <Button
-              variant="outlined"
-              onClick={() => scrollToSection("cursos-section")}
-              startIcon={<School />}
-              sx={{
-                fontFamily: "'Montserrat', sans-serif",
-                color: isDark ? "#ffffff" : "#01579b",
-                borderColor: isDark ? "rgba(255,255,255,0.4)" : "#0277bd",
-                borderWidth: 2,
-                px: 3.5,
-                py: 1.6,
-                fontSize: "0.95rem",
-                fontWeight: 700,
-                borderRadius: "12px",
-                textTransform: "none",
-                "&:hover": {
-                  borderWidth: 2,
-                  borderColor: isDark ? "#facc15" : "#01579b",
-                  backgroundColor: isDark
-                    ? "rgba(250, 204, 21, 0.1)"
-                    : "rgba(1, 87, 155, 0.08)",
-                  transform: "translateY(-3px)",
-                },
-                transition: "all 0.3s ease",
-              }}
-            >
-              Ver Cursos Disponibles
-            </Button>
-
-            <Button
-              variant="outlined"
-              onClick={() => scrollToSection("paquetes-section")}
-              startIcon={<LocalOffer />}
-              sx={{
-                fontFamily: "'Montserrat', sans-serif",
-                color: isDark ? "#facc15" : "#01579b",
-                borderColor: isDark ? "rgba(250, 204, 21, 0.4)" : "rgba(1, 87, 155, 0.25)",
-                borderWidth: 1.5,
-                px: 3,
-                py: 1.6,
-                fontSize: "0.95rem",
-                fontWeight: 700,
-                borderRadius: "12px",
-                textTransform: "none",
-                "&:hover": {
-                  borderColor: isDark ? "#facc15" : "#01579b",
-                  backgroundColor: isDark
-                    ? "rgba(250, 204, 21, 0.1)"
-                    : "rgba(1, 87, 155, 0.08)",
-                  transform: "translateY(-3px)",
-                },
-                transition: "all 0.3s ease",
-              }}
-            >
-              Tarifas y Paquetes
-            </Button>
-          </Box>
-
-          {/* Stats Cards (Estilo PreInscripcion) */}
-          <Box
-            sx={{
-              display: "flex",
-              gap: { xs: 2.5, md: 4 },
-              flexWrap: "wrap",
-              justifyContent: "center",
-              mt: 4,
-              animation: `${fadeInUp} 0.8s ease forwards 0.5s`,
-            }}
-          >
-            {[
-              {
-                label: "Periodo Vigente",
-                value: periodoRango,
-                icon: <EventAvailable />,
-                color: "#01579b",
-              },
-              {
-                label: "Cursos Disponibles",
-                value: `${cursos.length}`,
-                icon: <School />,
-                color: "#10b981",
-              },
-              {
-                label: "Paquetes Promocionales",
-                value: `${paquetes.length}`,
-                icon: <LocalOffer />,
-                color: "#f59e0b",
-              },
-            ].map((stat, i) => (
+          <Grid container spacing={{ xs: 3, md: 6 }} alignItems="center">
+            {/* Columna izquierda: texto y acciones */}
+            <Grid size={{ xs: 12, md: 7 }}>
+              {/* Pill de estado */}
               <Box
-                key={i}
                 sx={{
-                  textAlign: "center",
-                  minWidth: { xs: 150, sm: 190 },
-                  p: { xs: 2, sm: 2.5 },
-                  borderRadius: "18px",
-                  background: isDark ? "rgba(255,255,255,0.04)" : "rgba(255, 255, 255, 0.9)",
-                  backdropFilter: "blur(10px)",
-                  border: `1.5px solid ${
-                    isDark ? "rgba(255,255,255,0.08)" : "rgba(1, 87, 155, 0.12)"
-                  }`,
-                  boxShadow: isDark
-                    ? "0 8px 25px rgba(0,0,0,0.3)"
-                    : "0 8px 25px rgba(1, 87, 155, 0.06)",
-                  transition: "all 0.3s ease",
-                  "&:hover": {
-                    transform: "translateY(-5px)",
-                    borderColor: stat.color,
-                    boxShadow: `0 12px 30px ${stat.color}30`,
-                  },
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 1,
+                  px: 1.6,
+                  py: 0.65,
+                  mb: 2,
+                  borderRadius: "50px",
+                  bgcolor: isDark
+                    ? "rgba(16, 185, 129, 0.12)"
+                    : "rgba(16, 185, 129, 0.11)",
+                  border: `1px solid ${isDark ? "rgba(16, 185, 129, 0.3)" : "rgba(16, 185, 129, 0.28)"
+                    }`,
                 }}
               >
                 <Box
                   sx={{
-                    display: "inline-flex",
-                    p: 1,
+                    width: 8,
+                    height: 8,
                     borderRadius: "50%",
-                    background: `${stat.color}15`,
-                    color: stat.color,
-                    mb: 1,
+                    bgcolor: "#10b981",
+                    flexShrink: 0,
+                    animation: `${pulseDot} 2.2s ease-in-out infinite`,
                   }}
-                >
-                  {stat.icon}
-                </Box>
+                />
                 <Typography
-                  variant="h5"
+                  variant="caption"
                   sx={{
                     fontFamily: "'Montserrat', sans-serif",
-                    color: stat.color,
-                    fontWeight: 900,
-                    fontSize: { xs: "1.1rem", md: "1.35rem" },
-                    mb: 0.5,
+                    fontWeight: 700,
+                    fontSize: "0.75rem",
+                    color: isDark ? "#34d399" : "#047857",
+                    letterSpacing: "0.02em",
                   }}
                 >
-                  {stat.value}
-                </Typography>
-                <Typography
-                  variant="body2"
-                  sx={{
-                    fontFamily: "'Montserrat', sans-serif",
-                    color: isDark ? "#94a3b8" : "#64748b",
-                    fontWeight: 600,
-                    fontSize: "0.8rem",
-                  }}
-                >
-                  {stat.label}
+                  Inscripciones abiertas · {periodoRango}
                 </Typography>
               </Box>
-            ))}
-          </Box>
-        </Box>
 
-        {/* Línea divisoria estilo PreInscripcion */}
-        <Box
-          sx={{
-            width: "100%",
-            maxWidth: 1000,
-            height: 3,
-            background: "linear-gradient(90deg, #01579b, #facc15, #01579b)",
-            mx: "auto",
-            borderRadius: 2,
-            my: { xs: 4, md: 6 },
-          }}
-        />
+              {/* Título principal */}
+              <Typography
+                variant="h1"
+                sx={{
+                  fontFamily: "'Montserrat', sans-serif",
+                  fontSize: { xs: "1.85rem", sm: "2.35rem", md: "2.85rem" },
+                  fontWeight: 900,
+                  color: isDark ? "#ffffff" : "#01579b",
+                  letterSpacing: "-0.02em",
+                  lineHeight: 1.15,
+                  mb: 1,
+                }}
+              >
+                {periodo?.nombre || "Cursos Vacacionales"}
+              </Typography>
+
+              {/* Subtítulo acentuado */}
+              <Typography
+                sx={{
+                  fontFamily: "'Montserrat', sans-serif",
+                  fontSize: { xs: "0.95rem", md: "1.05rem" },
+                  fontWeight: 700,
+                  color: isDark ? "#facc15" : "#0288d1",
+                  mb: 1.5,
+                }}
+              >
+                Aprende, crea y diviértete en grupos reducidos
+              </Typography>
+
+              {/* Descripción concisa */}
+              <Typography
+                variant="body1"
+                sx={{
+                  fontFamily: "'Montserrat', sans-serif",
+                  maxWidth: 660,
+                  color: isDark ? "rgba(255, 255, 255, 0.78)" : "#334155",
+                  lineHeight: 1.65,
+                  fontSize: { xs: "0.92rem", md: "1rem" },
+                  animation: `${fadeIn} 0.6s ease forwards`,
+                }}
+              >
+                {periodo?.descripcion ||
+                  "Aprovecha las vacaciones para reforzar conocimientos, descubrir nuevas habilidades y disfrutar de una experiencia formativa única."}
+              </Typography>
+
+              {/* Acciones */}
+              <Stack
+                direction="row"
+                spacing={1.5}
+                flexWrap="wrap"
+                useFlexGap
+                sx={{ mt: 2.5 }}
+              >
+                <Button
+                  variant="contained"
+                  onClick={() => router.push("/cursos-vacacionales/inscripcion")}
+                  startIcon={<EventAvailable />}
+                  sx={{
+                    fontFamily: "'Montserrat', sans-serif",
+                    backgroundColor: "#facc15",
+                    color: "#111827",
+                    px: 3,
+                    py: 1.2,
+                    fontSize: "0.9rem",
+                    fontWeight: 800,
+                    borderRadius: "12px",
+                    textTransform: "none",
+                    boxShadow: "0px 6px 18px rgba(250, 204, 21, 0.32)",
+                    "&:hover": {
+                      backgroundColor: "#f59e0b",
+                      transform: "translateY(-2px)",
+                      boxShadow: "0px 10px 22px rgba(249, 168, 37, 0.42)",
+                    },
+                    transition: "all 0.25s ease",
+                  }}
+                >
+                  Armar mi inscripción
+                </Button>
+
+                <Button
+                  variant="outlined"
+                  onClick={() => scrollToSection("cursos-section")}
+                  startIcon={<School />}
+                  sx={{
+                    fontFamily: "'Montserrat', sans-serif",
+                    color: isDark ? "#ffffff" : "#01579b",
+                    borderColor: isDark
+                      ? "rgba(255,255,255,0.28)"
+                      : "rgba(1, 87, 155, 0.35)",
+                    bgcolor: isDark ? "transparent" : "rgba(255,255,255,0.65)",
+                    borderWidth: 1.5,
+                    px: 2.2,
+                    py: 1.2,
+                    fontSize: "0.9rem",
+                    fontWeight: 700,
+                    borderRadius: "12px",
+                    textTransform: "none",
+                    "&:hover": {
+                      borderWidth: 1.5,
+                      borderColor: isDark ? "#facc15" : "#01579b",
+                      backgroundColor: isDark
+                        ? "rgba(250, 204, 21, 0.08)"
+                        : "rgba(1, 87, 155, 0.06)",
+                      transform: "translateY(-2px)",
+                    },
+                    transition: "all 0.25s ease",
+                  }}
+                >
+                  Ver cursos
+                </Button>
+
+                <Button
+                  variant="text"
+                  onClick={() => scrollToSection("paquetes-section")}
+                  startIcon={<LocalOffer />}
+                  sx={{
+                    fontFamily: "'Montserrat', sans-serif",
+                    color: isDark ? "#facc15" : "#01579b",
+                    px: 1.8,
+                    py: 1.2,
+                    fontSize: "0.9rem",
+                    fontWeight: 700,
+                    borderRadius: "12px",
+                    textTransform: "none",
+                    "&:hover": {
+                      backgroundColor: isDark
+                        ? "rgba(250, 204, 21, 0.08)"
+                        : "rgba(1, 87, 155, 0.06)",
+                    },
+                  }}
+                >
+                  Paquetes
+                </Button>
+              </Stack>
+            </Grid>
+
+            {/* Columna derecha: tarjeta resumen de temporada */}
+            <Grid size={{ xs: 12, md: 5 }}>
+              <Box
+                sx={{
+                  position: "relative",
+                  overflow: "hidden",
+                  borderRadius: "20px",
+                  p: { xs: 2.5, md: 3.2 },
+                  background: isDark
+                    ? "linear-gradient(145deg, rgba(1, 87, 155, 0.35), rgba(15, 23, 42, 0.85))"
+                    : "linear-gradient(145deg, #01579b 0%, #0277bd 60%, #0288d1 100%)",
+                  color: "#ffffff",
+                  border: isDark
+                    ? "1px solid rgba(56, 189, 248, 0.2)"
+                    : "1px solid rgba(255,255,255,0.18)",
+                  boxShadow: isDark
+                    ? "0 16px 36px rgba(0,0,0,0.4)"
+                    : "0 16px 36px -12px rgba(1, 87, 155, 0.45)",
+                }}
+              >
+                {/* Brillo radial decorativo */}
+                <Box
+                  aria-hidden="true"
+                  sx={{
+                    position: "absolute",
+                    top: -60,
+                    right: -60,
+                    width: 180,
+                    height: 180,
+                    borderRadius: "50%",
+                    background:
+                      "radial-gradient(circle, rgba(250, 204, 21, 0.24), transparent 70%)",
+                    pointerEvents: "none",
+                  }}
+                />
+
+                <Box sx={{ position: "relative", zIndex: 1 }}>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      fontFamily: "'Montserrat', sans-serif",
+                      fontSize: "0.7rem",
+                      letterSpacing: "0.12em",
+                      fontWeight: 800,
+                      color: "#facc15",
+                      textTransform: "uppercase",
+                      display: "block",
+                    }}
+                  >
+                    Resumen de temporada
+                  </Typography>
+
+                  <Grid container spacing={1.5} sx={{ mt: 1 }}>
+                    <Grid size={{ xs: 6 }}>
+                      <Box
+                        sx={{
+                          bgcolor: "rgba(255,255,255,0.1)",
+                          borderRadius: "14px",
+                          p: 1.8,
+                          border: "1px solid rgba(255,255,255,0.1)",
+                        }}
+                      >
+                        <Typography
+                          sx={{
+                            fontFamily: "'Montserrat', sans-serif",
+                            fontWeight: 900,
+                            fontSize: "1.65rem",
+                            lineHeight: 1.1,
+                            color: "#ffffff",
+                          }}
+                        >
+                          {cursos.length}
+                        </Typography>
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            fontFamily: "'Montserrat', sans-serif",
+                            color: "rgba(255,255,255,0.82)",
+                            fontWeight: 600,
+                            fontSize: "0.72rem",
+                          }}
+                        >
+                          Cursos disponibles
+                        </Typography>
+                      </Box>
+                    </Grid>
+
+                    <Grid size={{ xs: 6 }}>
+                      <Box
+                        sx={{
+                          bgcolor: "rgba(255,255,255,0.1)",
+                          borderRadius: "14px",
+                          p: 1.8,
+                          border: "1px solid rgba(255,255,255,0.1)",
+                        }}
+                      >
+                        <Typography
+                          sx={{
+                            fontFamily: "'Montserrat', sans-serif",
+                            fontWeight: 900,
+                            fontSize: "1.65rem",
+                            lineHeight: 1.1,
+                            color: "#ffffff",
+                          }}
+                        >
+                          {paquetes.length}
+                        </Typography>
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            fontFamily: "'Montserrat', sans-serif",
+                            color: "rgba(255,255,255,0.82)",
+                            fontWeight: 600,
+                            fontSize: "0.72rem",
+                          }}
+                        >
+                          Paquetes promo
+                        </Typography>
+                      </Box>
+                    </Grid>
+
+                    <Grid size={{ xs: 12 }}>
+                      <Box
+                        sx={{
+                          bgcolor: "rgba(255,255,255,0.1)",
+                          borderRadius: "14px",
+                          px: 1.8,
+                          py: 1.35,
+                          border: "1px solid rgba(255,255,255,0.1)",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 1.2,
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <Stack direction="row" alignItems="center" spacing={1}>
+                          <CalendarMonth sx={{ fontSize: 18, color: "#facc15" }} />
+                          <Typography
+                            variant="caption"
+                            sx={{
+                              fontFamily: "'Montserrat', sans-serif",
+                              color: "rgba(255,255,255,0.92)",
+                              fontWeight: 600,
+                              fontSize: "0.76rem",
+                            }}
+                          >
+                            Periodo vigente: {periodoRango}
+                          </Typography>
+                        </Stack>
+
+                        {precioMinimo > 0 && (
+                          <Chip
+                            label={`Desde Bs. ${precioMinimo % 1 === 0 ? precioMinimo : precioMinimo.toFixed(0)}`}
+                            size="small"
+                            sx={{
+                              height: 24,
+                              bgcolor: "#facc15",
+                              color: "#111827",
+                              fontFamily: "'Montserrat', sans-serif",
+                              fontWeight: 800,
+                              fontSize: "0.72rem",
+                              borderRadius: "50px",
+                            }}
+                          />
+                        )}
+                      </Box>
+                    </Grid>
+                  </Grid>
+
+                  {/* Mini tira de vista previa de cursos */}
+                  {cursos.length > 0 && (
+                    <Stack
+                      direction="row"
+                      alignItems="center"
+                      spacing={1.5}
+                      sx={{
+                        mt: 2.2,
+                        pt: 2,
+                        borderTop: "1px solid rgba(255,255,255,0.14)",
+                      }}
+                    >
+                      <Box sx={{ display: "flex", alignItems: "center" }}>
+                        {cursos.slice(0, 4).map((curso, idx) => (
+                          <Box
+                            key={curso.id}
+                            sx={{
+                              width: 36,
+                              height: 36,
+                              borderRadius: "10px",
+                              overflow: "hidden",
+                              border: "2px solid rgba(255,255,255,0.85)",
+                              bgcolor: "rgba(15, 23, 42, 0.5)",
+                              ml: idx === 0 ? 0 : -1.2,
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              boxShadow: "0 4px 10px rgba(0,0,0,0.2)",
+                              zIndex: 4 - idx,
+                            }}
+                          >
+                            {curso.foto_url ? (
+                              <Box
+                                component="img"
+                                src={curso.foto_url}
+                                alt={curso.nombre}
+                                sx={{ width: "100%", height: "100%", objectFit: "cover" }}
+                              />
+                            ) : (
+                              <School sx={{ fontSize: 18, color: "#facc15" }} />
+                            )}
+                          </Box>
+                        ))}
+                      </Box>
+
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          fontFamily: "'Montserrat', sans-serif",
+                          color: "rgba(255,255,255,0.88)",
+                          fontWeight: 600,
+                          fontSize: "0.75rem",
+                          lineHeight: 1.35,
+                        }}
+                      >
+                        {paquetes.length > 0
+                          ? `Elige 1 taller o combina en paquete`
+                          : `${cursos.length} talleres disponibles`}
+                      </Typography>
+                    </Stack>
+                  )}
+                </Box>
+              </Box>
+            </Grid>
+          </Grid>
+        </Box>
+      </Box>
+
+      {/* ======================================================== */}
+      {/* CONTENIDO PRINCIPAL (ANCHO COMPLETO HASTA 1600px)        */}
+      {/* ======================================================== */}
+      <Box
+        sx={{
+          width: "100%",
+          maxWidth: "1600px",
+          mx: "auto",
+          px: { xs: 2.5, sm: 4, md: 6, lg: 8 },
+          pt: { xs: 4, md: 5 },
+          position: "relative",
+          zIndex: 1,
+        }}
+      >
 
         {/* ======================================================== */}
         {/* PAQUETES PROMOCIONALES (Cards estilo Docente/Notas)      */}
         {/* ======================================================== */}
-        <Box id="paquetes-section" sx={{ py: { xs: 4, md: 6 }, scrollMarginTop: "100px" }}>
-          <Box sx={{ textAlign: "center", mb: 6 }}>
+        <Box id="paquetes-section" sx={{ py: { xs: 2, md: 3 }, scrollMarginTop: "100px" }}>
+          <Box sx={{ textAlign: "center", mb: 3.5 }}>
             <Typography
               sx={{
                 fontFamily: "'Montserrat', sans-serif",
                 color: isDark ? "#facc15" : "#01579b",
                 fontWeight: 800,
-                fontSize: "0.85rem",
-                letterSpacing: "0.15em",
+                fontSize: "0.78rem",
+                letterSpacing: "0.14em",
                 textTransform: "uppercase",
-                mb: 1,
+                mb: 0.6,
               }}
             >
-              OFERTAS ESPECIALES
+              Ofertas especiales
             </Typography>
 
             <Typography
@@ -1105,23 +1396,23 @@ export default function CursosVacacionalesPage() {
                 fontFamily: "'Montserrat', sans-serif",
                 fontWeight: 900,
                 color: isDark ? "#ffffff" : "#0f172a",
-                mb: 2,
-                fontSize: { xs: "1.8rem", md: "2.5rem" },
-                textTransform: "uppercase",
+                mb: 1,
+                fontSize: { xs: "1.5rem", md: "1.95rem" },
+                letterSpacing: "-0.015em",
               }}
             >
-              Paquetes Promocionales
+              Paquetes promocionales
             </Typography>
 
             <Typography
-              variant="body1"
+              variant="body2"
               sx={{
                 fontFamily: "'Montserrat', sans-serif",
-                maxWidth: 650,
+                maxWidth: 620,
                 mx: "auto",
                 color: isDark ? "#94a3b8" : "#64748b",
-                fontSize: { xs: "0.95rem", md: "1.05rem" },
-                lineHeight: 1.7,
+                fontSize: { xs: "0.9rem", md: "0.96rem" },
+                lineHeight: 1.6,
               }}
             >
               Ahorra inscribiéndote en múltiples cursos con nuestras tarifas preferenciales por paquete
@@ -1130,8 +1421,8 @@ export default function CursosVacacionalesPage() {
 
           {loadingPaquetes ? (
             <Grid container spacing={3} justifyContent="center">
-              {[1, 2, 3].map((i) => (
-                <Grid size={{ xs: 12, sm: 6, md: 4 }} key={i}>
+              {[1, 2, 3, 4].map((i) => (
+                <Grid size={{ xs: 12, sm: 6, md: 4, lg: 3 }} key={i}>
                   <Skeleton variant="rectangular" height={410} sx={{ borderRadius: "18px" }} />
                 </Grid>
               ))}
@@ -1142,8 +1433,8 @@ export default function CursosVacacionalesPage() {
             </Alert>
           ) : (
             <Grid container spacing={3} justifyContent="center">
-              {paquetes.map((paquete, index) => (
-                <Grid size={{ xs: 12, sm: 6, md: 4 }} key={paquete.id}>
+              {paquetesOrdenados.map((paquete, index) => (
+                <Grid size={{ xs: 12, sm: 6, md: 4, lg: paquetesOrdenados.length >= 4 ? 3 : 4 }} key={paquete.id}>
                   <PaqueteCard
                     paquete={paquete}
                     index={index}
@@ -1158,16 +1449,13 @@ export default function CursosVacacionalesPage() {
           )}
         </Box>
 
-        {/* Línea divisoria */}
+        {/* Separador sutil */}
         <Box
           sx={{
             width: "100%",
-            maxWidth: 1000,
-            height: 3,
-            background: "linear-gradient(90deg, #01579b, #facc15, #01579b)",
-            mx: "auto",
-            borderRadius: 2,
-            my: { xs: 5, md: 7 },
+            borderTop: "1px solid",
+            borderColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(15, 23, 42, 0.08)",
+            my: { xs: 4, md: 5 },
           }}
         />
 
@@ -1175,61 +1463,70 @@ export default function CursosVacacionalesPage() {
         {/* CURSOS INDIVIDUALES                                      */}
         {/* ======================================================== */}
         <Box id="cursos-section" sx={{ pb: { xs: 10, md: 14 }, scrollMarginTop: "100px" }}>
-          <Box sx={{ textAlign: "center", mb: 6 }}>
-            <Typography
-              sx={{
-                fontFamily: "'Montserrat', sans-serif",
-                color: isDark ? "#facc15" : "#01579b",
-                fontWeight: 800,
-                fontSize: "0.85rem",
-                letterSpacing: "0.15em",
-                textTransform: "uppercase",
-                mb: 1,
-              }}
-            >
-              CURSOS INDIVIDUALES
-            </Typography>
+          <Box
+            sx={{
+              display: "flex",
+              flexDirection: { xs: "column", md: "row" },
+              justifyContent: "space-between",
+              alignItems: { xs: "flex-start", md: "flex-end" },
+              gap: 2,
+              mb: 4,
+            }}
+          >
+            <Box sx={{ textAlign: "left" }}>
+              <Typography
+                sx={{
+                  fontFamily: "'Montserrat', sans-serif",
+                  color: isDark ? "#facc15" : "#01579b",
+                  fontWeight: 800,
+                  fontSize: "0.78rem",
+                  letterSpacing: "0.14em",
+                  textTransform: "uppercase",
+                  mb: 0.6,
+                }}
+              >
+                Cursos individuales
+              </Typography>
 
-            <Typography
-              variant="h2"
-              sx={{
-                fontFamily: "'Montserrat', sans-serif",
-                fontWeight: 900,
-                color: isDark ? "#ffffff" : "#0f172a",
-                mb: 2,
-                fontSize: { xs: "1.8rem", md: "2.5rem" },
-                textTransform: "uppercase",
-              }}
-            >
-              Explora Nuestros Cursos
-            </Typography>
+              <Typography
+                variant="h2"
+                sx={{
+                  fontFamily: "'Montserrat', sans-serif",
+                  fontWeight: 900,
+                  color: isDark ? "#ffffff" : "#0f172a",
+                  mb: 0.8,
+                  fontSize: { xs: "1.5rem", md: "1.95rem" },
+                  letterSpacing: "-0.015em",
+                }}
+              >
+                Explora nuestros cursos
+              </Typography>
 
-            <Typography
-              variant="body1"
-              sx={{
-                fontFamily: "'Montserrat', sans-serif",
-                color: isDark ? "#94a3b8" : "#64748b",
-                maxWidth: 680,
-                mx: "auto",
-                mb: 4,
-                fontSize: { xs: "0.95rem", md: "1.05rem" },
-                lineHeight: 1.7,
-              }}
-            >
-              También puedes inscribirte en cursos individuales. Elige el taller o área de tu preferencia.
-            </Typography>
+              <Typography
+                variant="body2"
+                sx={{
+                  fontFamily: "'Montserrat', sans-serif",
+                  color: isDark ? "#94a3b8" : "#64748b",
+                  maxWidth: 620,
+                  fontSize: { xs: "0.9rem", md: "0.96rem" },
+                  lineHeight: 1.6,
+                }}
+              >
+                También puedes inscribirte en cursos individuales. Elige el taller o área de tu preferencia.
+              </Typography>
+            </Box>
 
             {/* Toggle Vista */}
             <Paper
               elevation={0}
               sx={{
                 display: "inline-flex",
+                flexShrink: 0,
                 p: 0.6,
                 borderRadius: "12px",
                 background: isDark ? "rgba(255,255,255,0.05)" : "rgba(1, 87, 155, 0.06)",
-                border: `1px solid ${
-                  isDark ? "rgba(255,255,255,0.08)" : "rgba(1, 87, 155, 0.12)"
-                }`,
+                border: `1px solid ${isDark ? "rgba(255,255,255,0.08)" : "rgba(1, 87, 155, 0.12)"
+                  }`,
               }}
             >
               <Button
@@ -1237,12 +1534,12 @@ export default function CursosVacacionalesPage() {
                 startIcon={<GridView />}
                 sx={{
                   fontFamily: "'Montserrat', sans-serif",
-                  px: 2.5,
-                  py: 1,
+                  px: 2.2,
+                  py: 0.85,
                   borderRadius: "9px",
                   textTransform: "none",
                   fontWeight: 700,
-                  fontSize: "0.85rem",
+                  fontSize: "0.84rem",
                   background: vistaGrid ? "#01579b" : "transparent",
                   color: vistaGrid ? "#fff" : isDark ? "#cbd5e1" : "#475569",
                   "&:hover": {
@@ -1257,12 +1554,12 @@ export default function CursosVacacionalesPage() {
                 startIcon={<ViewList />}
                 sx={{
                   fontFamily: "'Montserrat', sans-serif",
-                  px: 2.5,
-                  py: 1,
+                  px: 2.2,
+                  py: 0.85,
                   borderRadius: "9px",
                   textTransform: "none",
                   fontWeight: 700,
-                  fontSize: "0.85rem",
+                  fontSize: "0.84rem",
                   background: !vistaGrid ? "#01579b" : "transparent",
                   color: !vistaGrid ? "#fff" : isDark ? "#cbd5e1" : "#475569",
                   "&:hover": {
@@ -1275,13 +1572,195 @@ export default function CursosVacacionalesPage() {
             </Paper>
           </Box>
 
+          {/* Barra de búsqueda y filtro rápido por días */}
+          {!loadingCursos && cursos.length > 0 && (
+            <Box
+              sx={{
+                display: "flex",
+                flexDirection: { xs: "column", md: "row" },
+                alignItems: { xs: "stretch", md: "center" },
+                justifyContent: "space-between",
+                gap: 2,
+                mb: 3.5,
+              }}
+            >
+              <TextField
+                size="small"
+                fullWidth
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
+                placeholder="Buscar taller, materia o nivel..."
+                inputProps={{ "aria-label": "Buscar cursos" }}
+                InputProps={{
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <Search sx={{ fontSize: 19, color: isDark ? "#94a3b8" : "#64748b" }} />
+                    </InputAdornment>
+                  ),
+                  endAdornment: searchQuery ? (
+                    <InputAdornment position="end">
+                      <IconButton
+                        size="small"
+                        aria-label="Limpiar búsqueda"
+                        onClick={() => {
+                          setSearchQuery("");
+                          setCurrentPage(1);
+                        }}
+                        sx={{ color: isDark ? "#94a3b8" : "#64748b" }}
+                      >
+                        <Close sx={{ fontSize: 17 }} />
+                      </IconButton>
+                    </InputAdornment>
+                  ) : null,
+                }}
+                sx={{
+                  maxWidth: { md: 420 },
+                  "& .MuiOutlinedInput-root": {
+                    borderRadius: "12px",
+                    fontFamily: "'Montserrat', sans-serif",
+                    fontSize: "0.88rem",
+                    bgcolor: isDark ? "rgba(255,255,255,0.04)" : "#ffffff",
+                    "& fieldset": {
+                      borderColor: isDark
+                        ? "rgba(255,255,255,0.12)"
+                        : "rgba(1, 87, 155, 0.16)",
+                    },
+                    "&:hover fieldset": {
+                      borderColor: isDark ? "rgba(250, 204, 21, 0.45)" : "#0288d1",
+                    },
+                    "&.Mui-focused fieldset": {
+                      borderColor: isDark ? "#facc15" : "#01579b",
+                      borderWidth: 1.5,
+                    },
+                  },
+                }}
+              />
+
+              <Stack
+                direction="row"
+                alignItems="center"
+                spacing={1}
+                flexWrap="wrap"
+                useFlexGap
+              >
+                {opcionesDias.length > 1 && (
+                  <>
+                    <Chip
+                      label="Todos"
+                      onClick={() => {
+                        setDiasFiltro("todos");
+                        setCurrentPage(1);
+                      }}
+                      sx={{
+                        fontFamily: "'Montserrat', sans-serif",
+                        fontWeight: 700,
+                        fontSize: "0.78rem",
+                        borderRadius: "10px",
+                        cursor: "pointer",
+                        bgcolor:
+                          diasFiltro === "todos"
+                            ? isDark
+                              ? "#facc15"
+                              : "#01579b"
+                            : isDark
+                              ? "rgba(255,255,255,0.05)"
+                              : "rgba(1, 87, 155, 0.07)",
+                        color:
+                          diasFiltro === "todos"
+                            ? isDark
+                              ? "#111827"
+                              : "#ffffff"
+                            : isDark
+                              ? "#cbd5e1"
+                              : "#01579b",
+                        "&:hover": {
+                          bgcolor:
+                            diasFiltro === "todos"
+                              ? isDark
+                                ? "#f59e0b"
+                                : "#0277bd"
+                              : isDark
+                                ? "rgba(255,255,255,0.1)"
+                                : "rgba(1, 87, 155, 0.13)",
+                        },
+                      }}
+                    />
+                    {opcionesDias.map((dia) => {
+                      const activo = diasFiltro === dia;
+                      return (
+                        <Chip
+                          key={dia}
+                          label={dia}
+                          onClick={() => {
+                            setDiasFiltro(activo ? "todos" : dia);
+                            setCurrentPage(1);
+                          }}
+                          sx={{
+                            fontFamily: "'Montserrat', sans-serif",
+                            fontWeight: 700,
+                            fontSize: "0.78rem",
+                            borderRadius: "10px",
+                            cursor: "pointer",
+                            bgcolor: activo
+                              ? isDark
+                                ? "#facc15"
+                                : "#01579b"
+                              : isDark
+                                ? "rgba(255,255,255,0.05)"
+                                : "rgba(1, 87, 155, 0.07)",
+                            color: activo
+                              ? isDark
+                                ? "#111827"
+                                : "#ffffff"
+                              : isDark
+                                ? "#cbd5e1"
+                                : "#01579b",
+                            "&:hover": {
+                              bgcolor: activo
+                                ? isDark
+                                  ? "#f59e0b"
+                                  : "#0277bd"
+                                : isDark
+                                  ? "rgba(255,255,255,0.1)"
+                                  : "rgba(1, 87, 155, 0.13)",
+                            },
+                          }}
+                        />
+                      );
+                    })}
+                  </>
+                )}
+
+                {(searchQuery.trim() !== "" || diasFiltro !== "todos") && (
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      fontFamily: "'Montserrat', sans-serif",
+                      fontWeight: 600,
+                      color: isDark ? "#94a3b8" : "#64748b",
+                      ml: 0.5,
+                    }}
+                  >
+                    {cursosFiltrados.length} de {cursos.length} cursos
+                  </Typography>
+                )}
+              </Stack>
+            </Box>
+          )}
+
           {loadingCursos ? (
             <Grid container spacing={3}>
-              {[1, 2, 3, 4, 5, 6].map((i) => (
-                <Grid size={{ xs: 12, sm: vistaGrid ? 6 : 12, md: vistaGrid ? 4 : 12 }} key={i}>
+              {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+                <Grid
+                  size={{ xs: 12, sm: vistaGrid ? 6 : 12, md: vistaGrid ? 4 : 12, xl: vistaGrid ? 3 : 12 }}
+                  key={i}
+                >
                   <Skeleton
                     variant="rectangular"
-                    height={vistaGrid ? 430 : 200}
+                    height={vistaGrid ? 340 : 200}
                     sx={{ borderRadius: "18px" }}
                   />
                 </Grid>
@@ -1298,6 +1777,64 @@ export default function CursosVacacionalesPage() {
             >
               No hay cursos disponibles en este momento. Por favor, vuelve más tarde.
             </Alert>
+          ) : cursosFiltrados.length === 0 ? (
+            <Paper
+              elevation={0}
+              sx={{
+                p: 5,
+                textAlign: "center",
+                borderRadius: "20px",
+                bgcolor: isDark ? "rgba(255,255,255,0.03)" : "#ffffff",
+                border: `1px solid ${
+                  isDark ? "rgba(255,255,255,0.08)" : "rgba(1, 87, 155, 0.12)"
+                }`,
+              }}
+            >
+              <Search
+                sx={{
+                  fontSize: 44,
+                  color: isDark ? "#64748b" : "#94a3b8",
+                  mb: 1.5,
+                }}
+              />
+              <Typography
+                variant="h6"
+                sx={{
+                  fontFamily: "'Montserrat', sans-serif",
+                  fontWeight: 800,
+                  color: isDark ? "#ffffff" : "#0f172a",
+                  mb: 0.75,
+                }}
+              >
+                No encontramos cursos para tu búsqueda
+              </Typography>
+              <Typography
+                variant="body2"
+                sx={{
+                  fontFamily: "'Montserrat', sans-serif",
+                  color: isDark ? "#94a3b8" : "#64748b",
+                  mb: 2.5,
+                }}
+              >
+                Prueba con otro término o limpia los filtros para ver todos los talleres disponibles.
+              </Typography>
+              <Button
+                variant="outlined"
+                onClick={handleLimpiarFiltros}
+                sx={{
+                  fontFamily: "'Montserrat', sans-serif",
+                  borderRadius: "50px",
+                  px: 3,
+                  py: 0.9,
+                  fontWeight: 700,
+                  textTransform: "none",
+                  borderColor: isDark ? "#facc15" : "#01579b",
+                  color: isDark ? "#facc15" : "#01579b",
+                }}
+              >
+                Limpiar filtros
+              </Button>
+            </Paper>
           ) : (
             <>
               {vistaGrid ? (
@@ -1306,18 +1843,12 @@ export default function CursosVacacionalesPage() {
                     const ocupacion =
                       curso.cupos_totales > 0
                         ? ((curso.cupos_totales - curso.cupos_disponibles) / curso.cupos_totales) *
-                          100
+                        100
                         : 0;
                     const esPopular = ocupacion > 70;
-                    const cuposColor =
-                      curso.cupos_disponibles > 10
-                        ? "#10b981"
-                        : curso.cupos_disponibles > 5
-                        ? "#f59e0b"
-                        : "#ef4444";
 
                     return (
-                      <Grid size={{ xs: 12, sm: 6, md: 4 }} key={curso.id}>
+                      <Grid size={{ xs: 12, sm: 6, md: 4, xl: 3 }} key={curso.id}>
                         <Fade in timeout={200 + index * 50}>
                           <Card
                             elevation={0}
@@ -1326,17 +1857,16 @@ export default function CursosVacacionalesPage() {
                               height: "100%",
                               display: "flex",
                               flexDirection: "column",
-                              borderRadius: "24px",
+                              borderRadius: "20px",
                               overflow: "hidden",
                               cursor: curso.cupos_disponibles > 0 ? "pointer" : "default",
-                              border: `1px solid ${
-                                isDark ? "rgba(255,255,255,0.08)" : "rgba(15, 23, 42, 0.08)"
-                              }`,
+                              border: `1px solid ${isDark ? "rgba(255,255,255,0.08)" : "rgba(15, 23, 42, 0.08)"
+                                }`,
                               position: "relative",
                               background: isDark ? "rgba(255,255,255,0.025)" : "#ffffff",
                               transition: "all 0.35s cubic-bezier(0.22, 1, 0.36, 1)",
                               "&:hover": {
-                                transform: "translateY(-8px)",
+                                transform: "translateY(-6px)",
                                 borderColor: isDark ? "#facc15" : "#01579b",
                                 boxShadow: isDark
                                   ? "0 20px 40px -12px rgba(250, 204, 21, 0.2)"
@@ -1352,12 +1882,12 @@ export default function CursosVacacionalesPage() {
                               },
                             }}
                           >
-                            {/* Imagen completa sin recorte */}
+                            {/* Imagen 16:9 limpia sin tapar el arte */}
                             <Box
                               sx={{
                                 position: "relative",
                                 width: "100%",
-                                aspectRatio: "4 / 3",
+                                aspectRatio: "16 / 9",
                                 overflow: "hidden",
                                 bgcolor: isDark ? "#0b1426" : "#f1f5f9",
                               }}
@@ -1367,7 +1897,7 @@ export default function CursosVacacionalesPage() {
                                 nombre={curso.nombre}
                                 isDark={isDark}
                                 className="curso-image"
-                                iconSize={72}
+                                iconSize={64}
                               />
 
                               {esPopular && (
@@ -1377,8 +1907,8 @@ export default function CursosVacacionalesPage() {
                                   size="small"
                                   sx={{
                                     position: "absolute",
-                                    top: 14,
-                                    right: 14,
+                                    top: 10,
+                                    right: 10,
                                     zIndex: 2,
                                     height: 24,
                                     bgcolor: "#facc15",
@@ -1390,98 +1920,100 @@ export default function CursosVacacionalesPage() {
                                   }}
                                 />
                               )}
-
-                              <Chip
-                                label={`${curso.cupos_disponibles} cupos`}
-                                size="small"
-                                sx={{
-                                  position: "absolute",
-                                  bottom: 14,
-                                  left: 14,
-                                  zIndex: 2,
-                                  height: 24,
-                                  backdropFilter: "blur(8px)",
-                                  bgcolor: alpha(cuposColor, 0.88),
-                                  color: "#fff",
-                                  fontFamily: "'Montserrat', sans-serif",
-                                  fontWeight: 700,
-                                  fontSize: "0.7rem",
-                                  borderRadius: "50px",
-                                }}
-                              />
                             </Box>
 
-                            {/* Cuerpo editorial */}
+                            {/* Cuerpo compacto sin descripción */}
                             <CardContent
                               sx={{
                                 flexGrow: 1,
-                                p: 3,
+                                p: 2.25,
+                                pb: "18px !important",
                                 display: "flex",
                                 flexDirection: "column",
                               }}
                             >
-                              {(curso.dias_semana || curso.hora_inicio) && (
-                                <Typography
-                                  variant="caption"
-                                  sx={{
-                                    fontFamily: "'Montserrat', sans-serif",
-                                    fontWeight: 700,
-                                    fontSize: "0.68rem",
-                                    letterSpacing: "0.08em",
-                                    textTransform: "uppercase",
-                                    color: isDark ? "#38bdf8" : "#0288d1",
-                                    mb: 0.7,
-                                  }}
-                                >
-                                  {[
-                                    curso.dias_semana,
-                                    curso.hora_inicio
-                                      ? `${curso.hora_inicio} - ${curso.hora_fin}`
-                                      : null,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" · ")}
-                                </Typography>
-                              )}
-
                               <Typography
                                 variant="h6"
                                 sx={{
                                   fontFamily: "'Montserrat', sans-serif",
                                   fontWeight: 800,
-                                  mb: 0.8,
-                                  lineHeight: 1.25,
-                                  fontSize: "1.12rem",
+                                  mb: 1.25,
+                                  lineHeight: 1.3,
+                                  minHeight: "2.6em",
+                                  fontSize: "1.02rem",
                                   color: isDark ? "#ffffff" : "#0f172a",
+                                  display: "-webkit-box",
+                                  WebkitLineClamp: 2,
+                                  WebkitBoxOrient: "vertical",
+                                  overflow: "hidden",
                                 }}
                               >
                                 {curso.nombre}
                               </Typography>
 
-                              <Typography
-                                variant="body2"
-                                sx={{
-                                  fontFamily: "'Montserrat', sans-serif",
-                                  color: isDark ? "#94a3b8" : "#64748b",
-                                  mb: 2.5,
-                                  lineHeight: 1.55,
-                                  display: "-webkit-box",
-                                  WebkitLineClamp: 2,
-                                  WebkitBoxOrient: "vertical",
-                                  overflow: "hidden",
-                                  fontSize: "0.84rem",
-                                }}
+                              {/* Metadata compacta: días y horario */}
+                              <Stack
+                                direction="row"
+                                spacing={0.75}
+                                flexWrap="wrap"
+                                useFlexGap
+                                sx={{ mb: 2 }}
                               >
-                                {curso.descripcion}
-                              </Typography>
+                                {curso.dias_semana && (
+                                  <Box
+                                    sx={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: 0.5,
+                                      px: 1.1,
+                                      py: 0.4,
+                                      borderRadius: "8px",
+                                      bgcolor: isDark
+                                        ? "rgba(56, 189, 248, 0.1)"
+                                        : "rgba(1, 87, 155, 0.07)",
+                                      color: isDark ? "#7dd3fc" : "#01579b",
+                                      fontFamily: "'Montserrat', sans-serif",
+                                      fontSize: "0.72rem",
+                                      fontWeight: 700,
+                                      lineHeight: 1.2,
+                                    }}
+                                  >
+                                    <CalendarMonth sx={{ fontSize: 13 }} />
+                                    {formatDiasCortos(curso.dias_semana)}
+                                  </Box>
+                                )}
+
+                                {curso.hora_inicio && (
+                                  <Box
+                                    sx={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: 0.5,
+                                      px: 1.1,
+                                      py: 0.4,
+                                      borderRadius: "8px",
+                                      bgcolor: isDark ? "rgba(255,255,255,0.06)" : "#f1f5f9",
+                                      color: isDark ? "#cbd5e1" : "#475569",
+                                      fontFamily: "'Montserrat', sans-serif",
+                                      fontSize: "0.72rem",
+                                      fontWeight: 700,
+                                      lineHeight: 1.2,
+                                    }}
+                                  >
+                                    <AccessTime sx={{ fontSize: 13 }} />
+                                    {`${formatHoraCorta(curso.hora_inicio)}${
+                                      curso.hora_fin ? ` – ${formatHoraCorta(curso.hora_fin)}` : ""
+                                    }`}
+                                  </Box>
+                                )}
+                              </Stack>
 
                               <Box
                                 sx={{
                                   mt: "auto",
-                                  pt: 2,
-                                  borderTop: `1px solid ${
-                                    isDark ? "rgba(255,255,255,0.06)" : "rgba(15, 23, 42, 0.06)"
-                                  }`,
+                                  pt: 1.75,
+                                  borderTop: `1px solid ${isDark ? "rgba(255,255,255,0.06)" : "rgba(15, 23, 42, 0.06)"
+                                    }`,
                                   display: "flex",
                                   alignItems: "center",
                                   justifyContent: "space-between",
@@ -1493,12 +2025,12 @@ export default function CursosVacacionalesPage() {
                                   sx={{
                                     fontFamily: "'Montserrat', sans-serif",
                                     fontWeight: 900,
-                                    fontSize: "1.45rem",
+                                    fontSize: "1.32rem",
                                     letterSpacing: "-0.02em",
                                     color: isDark ? "#facc15" : "#01579b",
                                   }}
                                 >
-                                  Bs. {curso.costo}
+                                  Bs. {formatPrecio(curso.costo)}
                                 </Typography>
 
                                 <Button
@@ -1515,16 +2047,19 @@ export default function CursosVacacionalesPage() {
                                   sx={{
                                     fontFamily: "'Montserrat', sans-serif",
                                     borderRadius: "50px",
-                                    px: 2.2,
-                                    py: 0.85,
+                                    px: 2,
+                                    py: 0.7,
                                     fontWeight: 800,
-                                    fontSize: "0.82rem",
+                                    fontSize: "0.8rem",
                                     textTransform: "none",
                                     borderWidth: 1.5,
+                                    bgcolor: isDark
+                                      ? "rgba(255,255,255,0.04)"
+                                      : "rgba(1, 87, 155, 0.06)",
                                     borderColor: isDark
-                                      ? "rgba(255,255,255,0.22)"
-                                      : "rgba(15, 23, 42, 0.18)",
-                                    color: isDark ? "#ffffff" : "#0f172a",
+                                      ? "rgba(255,255,255,0.2)"
+                                      : "rgba(1, 87, 155, 0.18)",
+                                    color: isDark ? "#ffffff" : "#01579b",
                                     transition: "all 0.25s ease",
                                   }}
                                 >
@@ -1545,15 +2080,9 @@ export default function CursosVacacionalesPage() {
                     const ocupacion =
                       curso.cupos_totales > 0
                         ? ((curso.cupos_totales - curso.cupos_disponibles) / curso.cupos_totales) *
-                          100
+                        100
                         : 0;
                     const esPopular = ocupacion > 70;
-                    const cuposColor =
-                      curso.cupos_disponibles > 10
-                        ? "#10b981"
-                        : curso.cupos_disponibles > 5
-                        ? "#f59e0b"
-                        : "#ef4444";
 
                     return (
                       <Fade in timeout={200 + index * 50} key={curso.id}>
@@ -1563,9 +2092,8 @@ export default function CursosVacacionalesPage() {
                             flexDirection: { xs: "column", sm: "row" },
                             overflow: "hidden",
                             borderRadius: "18px",
-                            border: `1.5px solid ${
-                              isDark ? "rgba(255,255,255,0.08)" : "rgba(1, 87, 155, 0.12)"
-                            }`,
+                            border: `1.5px solid ${isDark ? "rgba(255,255,255,0.08)" : "rgba(1, 87, 155, 0.12)"
+                              }`,
                             background: isDark ? "rgba(255,255,255,0.03)" : "#ffffff",
                             boxShadow: isDark
                               ? "0 8px 24px rgba(0,0,0,0.3)"
@@ -1589,8 +2117,7 @@ export default function CursosVacacionalesPage() {
                             sx={{
                               width: { xs: "100%", sm: 280, md: 320 },
                               flexShrink: 0,
-                              aspectRatio: "4 / 3",
-                              minHeight: { sm: 210 },
+                              aspectRatio: "16 / 9",
                               alignSelf: "stretch",
                               position: "relative",
                               overflow: "hidden",
@@ -1621,21 +2148,6 @@ export default function CursosVacacionalesPage() {
                                 }}
                               />
                             )}
-
-                            <Chip
-                              icon={<EventSeat sx={{ color: "#fff !important", fontSize: 15 }} />}
-                              label={`${curso.cupos_disponibles} cupos`}
-                              size="small"
-                              sx={{
-                                position: "absolute",
-                                bottom: 12,
-                                left: 12,
-                                zIndex: 2,
-                                bgcolor: alpha(cuposColor, 0.92),
-                                color: "#fff",
-                                fontWeight: 700,
-                              }}
-                            />
                           </Box>
 
                           {/* Contenido */}
@@ -1681,7 +2193,7 @@ export default function CursosVacacionalesPage() {
                                         Días
                                       </Typography>
                                       <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                                        {curso.dias_semana}
+                                        {formatDiasCortos(curso.dias_semana)}
                                       </Typography>
                                     </Box>
                                   </Stack>
@@ -1695,7 +2207,9 @@ export default function CursosVacacionalesPage() {
                                         Horario
                                       </Typography>
                                       <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                                        {curso.hora_inicio} - {curso.hora_fin}
+                                        {`${formatHoraCorta(curso.hora_inicio)}${
+                                          curso.hora_fin ? ` – ${formatHoraCorta(curso.hora_fin)}` : ""
+                                        }`}
                                       </Typography>
                                     </Box>
                                   </Stack>
@@ -1734,7 +2248,7 @@ export default function CursosVacacionalesPage() {
                                     mb: 1,
                                   }}
                                 >
-                                  Bs. {curso.costo}
+                                  Bs. {formatPrecio(curso.costo)}
                                 </Typography>
                                 <Box
                                   sx={{
@@ -1833,7 +2347,7 @@ export default function CursosVacacionalesPage() {
             </>
           )}
         </Box>
-      </Container>
+      </Box>
 
       {/* Footer oficial */}
       <Footer />

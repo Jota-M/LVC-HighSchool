@@ -40,7 +40,7 @@ function Navbar({ subtitle = "Cursos Vacacionales" }: NavbarProps) {
           : "bg-transparent"
       }`}
     >
-      <div className="container mx-auto flex justify-between items-center py-5 px-6 md:px-20 lg:px-32">
+      <div className="w-full max-w-[1600px] mx-auto flex justify-between items-center py-4 px-5 sm:px-8 md:px-12 lg:px-16">
         {/* Logo + Nombre */}
         <div
           className="flex items-center gap-4 cursor-pointer select-none group"
