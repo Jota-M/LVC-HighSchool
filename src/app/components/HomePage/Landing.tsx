@@ -68,7 +68,7 @@ function Landing() {
         minHeight: "100vh",
         backgroundImage: {
           xs: "url('/Fondos/fondo-mobile.webp')",
-          md: "url('/Fondos/fondo.webp')",
+          md: "url('/Fondos/fondo-w.png')",
         },
         backgroundAttachment: { xs: "scroll", md: "fixed" },
         backgroundSize: "cover",
@@ -185,7 +185,7 @@ function Landing() {
                 position: "relative",
                 display: "inline-block",
                 textShadow: "0 2px 10px rgba(0, 0, 0, 0.3)",
-                
+
                 "&::before": {
                   content: '""',
                   position: "absolute",
@@ -199,7 +199,7 @@ function Landing() {
                   borderRadius: "8px",
                   display: { xs: "none", md: "block" }
                 },
-                
+
                 "&::after": {
                   content: '""',
                   position: "absolute",
@@ -247,7 +247,7 @@ function Landing() {
             }}
           >
             <Button
-            href="#Nosotros"
+              href="#Nosotros"
               variant="contained"
               sx={{
                 backgroundColor: "#facc15",
