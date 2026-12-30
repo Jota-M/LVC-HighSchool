@@ -777,7 +777,7 @@ const SidebarContent = ({
   return (
     <Box
       sx={{
-        background: isDark ? "#020518" : "ffffff",
+        background: isDark ? "#020518" : "#ffffff",
         height: '100%',
         display: 'flex',
         flexDirection: 'column',
@@ -1136,7 +1136,7 @@ const ModernSidebar = () => {
           sx={{
             '& .MuiDrawer-paper': {
               width: 280,
-              background: isDark ? "#020518" : "ffffff",
+              background: isDark ? "#020518" : "#ffffff",
               borderRight: `1px solid ${isDark ? alpha('#fff', 0.1) : alpha('#000', 0.1)}`,
               boxShadow: '4px 0 24px rgba(0,0,0,0.2)',
             },

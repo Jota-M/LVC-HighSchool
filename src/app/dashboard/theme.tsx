@@ -1,4 +1,4 @@
-import { createContext, useState, useMemo } from "react";
+import { createContext, useState, useMemo, useEffect } from "react";
 import { createTheme, PaletteMode, ThemeOptions } from "@mui/material/styles";
 
 // =============================
@@ -221,7 +221,11 @@ export const ColorModeContext = createContext({
 //  Hook personalizado
 // =============================
 export const useMode = () => {
-  const [mode, setMode] = useState<PaletteMode>("dark");
+  const [mode, setMode] = useState<PaletteMode>("light");
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", mode === "dark");
+  }, [mode]);
 
   const colorMode = useMemo(
     () => ({

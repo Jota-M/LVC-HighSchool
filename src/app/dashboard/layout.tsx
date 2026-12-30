@@ -15,7 +15,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <ModernSidebar />
         <Box flex={1} display="flex" flexDirection="column" minHeight="100vh" minWidth={0}>
           <Topbar />
-          <Box flex={1} overflow="auto" sx={{ p: { xs: 2, md: 4 }, background: isDark ? "#020518" : "ffffff" }}>
+          <Box flex={1} overflow="auto" sx={{ p: { xs: 2, md: 4 }, background: isDark ? "#020518" : "#ffffff" }}>
             {children}
           </Box>
         </Box>
