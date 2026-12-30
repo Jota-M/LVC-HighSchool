@@ -1,49 +1,43 @@
 // components/cursosVacacionales/InscripcionesRecientes.tsx
 'use client';
+
 import React from 'react';
 import {
   Box,
-  Card,
-  CardContent,
+  Paper,
   Typography,
-  List,
-  ListItem,
-  ListItemAvatar,
   Avatar,
-  ListItemText,
   Chip,
   Skeleton,
-  useTheme,
-  alpha,
+  Button,
   IconButton,
   Tooltip,
+  Stack,
+  alpha,
 } from '@mui/material';
 import {
-  PersonAdd,
-  CheckCircle,
-  HourglassEmpty,
-  School,
-  Visibility,
-  Circle,
+  PersonAdd as PersonAddIcon,
+  Visibility as VisibilityIcon,
+  ChevronRight as ChevronRightIcon,
+  QrCode2 as QrCode2Icon,
+  Payments as PaymentsIcon,
 } from '@mui/icons-material';
 import { useQuery } from '@tanstack/react-query';
-import cursoVacacionalService from '@/services/cursoVacacionalService';
-import { InscripcionVacacional, EstadoInscripcionVacacional } from '@/types/cursoVacacionalTypes';
 import { useRouter } from 'next/navigation';
-
 import { es } from 'date-fns/locale';
 import { formatDistanceToNow } from 'date-fns/formatDistanceToNow';
+import cursoVacacionalService from '@/services/cursoVacacionalService';
+import { InscripcionVacacional } from '@/types/cursoVacacionalTypes';
+import { getEstadoInscripcionBadgeConfig, getInitials, usePalette } from './common';
 
 interface InscripcionesRecientesProps {
   periodoId: number;
 }
 
 export const InscripcionesRecientes: React.FC<InscripcionesRecientesProps> = ({ periodoId }) => {
-  const theme = useTheme();
   const router = useRouter();
-  const isDark = theme.palette.mode === 'dark';
+  const { isDark, gold: accentColor } = usePalette();
 
-  // Query para obtener inscripciones recientes
   const { data: inscripciones, isLoading } = useQuery<InscripcionVacacional[]>({
     queryKey: ['inscripciones-recientes', periodoId],
     queryFn: async () => {
@@ -52,66 +46,21 @@ export const InscripcionesRecientes: React.FC<InscripcionesRecientesProps> = ({ 
         limit: 10,
         page: 1,
       });
-      return response.inscripciones.slice(0, 8);
+      return (response.inscripciones || []).slice(0, 8);
     },
     enabled: !!periodoId,
-    refetchInterval: 30000, // Actualizar cada 30 segundos
+    refetchInterval: 30000,
   });
-
-  const getEstadoConfig = (estado: EstadoInscripcionVacacional) => {
-    const configs = {
-      pendiente: {
-        color: '#f59e0b',
-        label: 'Pendiente',
-        icon: <HourglassEmpty sx={{ fontSize: 18 }} />,
-      },
-      pago_verificado: {
-        color: '#3b82f6',
-        label: 'Verificado',
-        icon: <CheckCircle sx={{ fontSize: 18 }} />,
-      },
-      activo: {
-        color: '#10b981',
-        label: 'Activo',
-        icon: <School sx={{ fontSize: 18 }} />,
-      },
-      completado: {
-        color: '#8b5cf6',
-        label: 'Completado',
-        icon: <CheckCircle sx={{ fontSize: 18 }} />,
-      },
-      retirado: {
-        color: '#6b7280',
-        label: 'Retirado',
-        icon: <Circle sx={{ fontSize: 18 }} />,
-      },
-      rechazado: {
-        color: '#ef4444',
-        label: 'Rechazado',
-        icon: <Circle sx={{ fontSize: 18 }} />,
-      },
-      expirado: {
-        color: '#9ca3af',
-        label: 'Expirado',
-        icon: <HourglassEmpty sx={{ fontSize: 18 }} />,
-      },
-    };
-    return configs[estado] || configs.pendiente;
-  };
 
   const formatTiempo = (fecha: string) => {
     try {
-      return formatDistanceToNow(new Date(fecha), { 
+      return formatDistanceToNow(new Date(fecha), {
         addSuffix: true,
-        locale: es 
+        locale: es,
       });
     } catch {
       return 'Hace un momento';
     }
-  };
-
-  const getInitials = (nombres: string, apellido: string) => {
-    return `${nombres.charAt(0)}${apellido.charAt(0)}`.toUpperCase();
   };
 
   const handleVerInscripcion = (inscripcionId: number) => {
@@ -119,191 +68,282 @@ export const InscripcionesRecientes: React.FC<InscripcionesRecientesProps> = ({ 
   };
 
   return (
-    <Card
+    <Paper
+      elevation={0}
       sx={{
+        p: { xs: 2.5, md: 3 },
         height: '100%',
-        borderRadius: '20px',
-        background: isDark
-          ? 'linear-gradient(135deg, rgba(15, 23, 42, 0.9) 0%, rgba(30, 41, 59, 0.9) 100%)'
-          : 'linear-gradient(135deg, rgba(255, 255, 255, 0.9) 0%, rgba(248, 250, 252, 0.9) 100%)',
-        backdropFilter: 'blur(20px)',
-        border: `1px solid ${isDark ? alpha('#fff', 0.1) : alpha('#000', 0.05)}`,
+        borderRadius: '18px',
+        bgcolor: isDark ? alpha('#fff', 0.02) : '#fff',
+        border: `1px solid ${alpha(isDark ? '#fff' : '#000', 0.08)}`,
+        boxShadow: isDark
+          ? '0 4px 20px rgba(0,0,0,0.2)'
+          : '0 4px 20px rgba(0,0,0,0.03)',
+        display: 'flex',
+        flexDirection: 'column',
       }}
     >
-      <CardContent>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3 }}>
-          <Avatar
-            sx={{
-              bgcolor: alpha('#10b981', 0.1),
-              color: '#10b981',
-            }}
-          >
-            <PersonAdd />
-          </Avatar>
-          <Box sx={{ flex: 1 }}>
-            <Typography variant="h6" sx={{ fontWeight: 700 }}>
-              Inscripciones Recientes
-            </Typography>
-            <Typography variant="caption" color="text.secondary">
-              Últimas 8 inscripciones
-            </Typography>
-          </Box>
-          {!isLoading && inscripciones && inscripciones.length > 0 && (
-            <Chip
-              label={`${inscripciones.length} nuevas`}
-              size="small"
-              sx={{
-                bgcolor: alpha('#10b981', 0.1),
-                color: '#10b981',
-                fontWeight: 600,
-                animation: 'pulse 2s infinite',
-                '@keyframes pulse': {
-                  '0%, 100%': { opacity: 1 },
-                  '50%': { opacity: 0.7 },
-                },
-              }}
-            />
-          )}
-        </Box>
-
-        {isLoading ? (
-          <List sx={{ maxHeight: 500, overflow: 'auto' }}>
-            {[...Array(8)].map((_, index) => (
-              <ListItem key={index}>
-                <ListItemAvatar>
-                  <Skeleton variant="circular" width={40} height={40} />
-                </ListItemAvatar>
-                <ListItemText
-                  primary={<Skeleton width="60%" />}
-                  secondary={<Skeleton width="40%" />}
-                />
-              </ListItem>
-            ))}
-          </List>
-        ) : !inscripciones || inscripciones.length === 0 ? (
+      {/* Header */}
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 1.5,
+          mb: 2.5,
+          flexWrap: 'wrap',
+        }}
+      >
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.8 }}>
           <Box
             sx={{
-              textAlign: 'center',
-              py: 4,
+              width: 44,
+              height: 44,
+              borderRadius: '12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              bgcolor: alpha('#10b981', 0.14),
+              color: '#10b981',
+              flexShrink: 0,
             }}
           >
-            <PersonAdd sx={{ fontSize: 60, color: 'text.secondary', mb: 2 }} />
-            <Typography color="text.secondary">
-              No hay inscripciones aún
+            <PersonAddIcon />
+          </Box>
+          <Box>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Typography variant="h6" sx={{ fontWeight: 800, fontSize: '1.05rem', lineHeight: 1.2 }}>
+                Inscripciones Recientes
+              </Typography>
+              {!isLoading && inscripciones && inscripciones.length > 0 && (
+                <Chip
+                  label={inscripciones.length}
+                  size="small"
+                  sx={{
+                    height: 20,
+                    fontSize: '0.68rem',
+                    fontWeight: 800,
+                    bgcolor: alpha('#10b981', 0.14),
+                    color: '#10b981',
+                    border: `1px solid ${alpha('#10b981', 0.25)}`,
+                  }}
+                />
+              )}
+            </Box>
+            <Typography variant="caption" color="text.secondary">
+              Últimas 8 inscripciones del periodo
             </Typography>
           </Box>
-        ) : (
-          <List 
-            sx={{ 
-              p: 0,
-              maxHeight: 500,
-              overflow: 'auto',
-              '&::-webkit-scrollbar': {
-                width: '6px',
-              },
-              '&::-webkit-scrollbar-track': {
-                background: isDark ? alpha('#fff', 0.05) : alpha('#000', 0.05),
-                borderRadius: '10px',
-              },
-              '&::-webkit-scrollbar-thumb': {
-                background: isDark ? alpha('#fff', 0.2) : alpha('#000', 0.2),
-                borderRadius: '10px',
-                '&:hover': {
-                  background: isDark ? alpha('#fff', 0.3) : alpha('#000', 0.3),
-                },
-              },
-            }}
-          >
-            {inscripciones.map((inscripcion) => {
-              const estadoConfig = getEstadoConfig(inscripcion.estado);
-              return (
-                <ListItem
-                  key={inscripcion.id}
+        </Box>
+
+        <Button
+          size="small"
+          endIcon={<ChevronRightIcon sx={{ fontSize: 16 }} />}
+          onClick={() => router.push('/dashboard/CursosVacacionales/inscripciones')}
+          sx={{
+            borderRadius: '10px',
+            textTransform: 'none',
+            fontWeight: 700,
+            fontSize: '0.78rem',
+            color: accentColor,
+            '&:hover': {
+              bgcolor: alpha(accentColor, 0.1),
+            },
+          }}
+        >
+          Ver todas
+        </Button>
+      </Box>
+
+      {/* Content */}
+      {isLoading ? (
+        <Stack spacing={1.2}>
+          {[...Array(6)].map((_, index) => (
+            <Box
+              key={index}
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1.5,
+                p: 1.5,
+                borderRadius: '14px',
+                border: `1px solid ${alpha(isDark ? '#fff' : '#000', 0.06)}`,
+              }}
+            >
+              <Skeleton variant="circular" width={40} height={40} />
+              <Box sx={{ flex: 1 }}>
+                <Skeleton width="55%" height={20} />
+                <Skeleton width="40%" height={16} />
+              </Box>
+            </Box>
+          ))}
+        </Stack>
+      ) : !inscripciones || inscripciones.length === 0 ? (
+        <Box
+          sx={{
+            flex: 1,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            textAlign: 'center',
+            py: 5,
+          }}
+        >
+          <PersonAddIcon sx={{ fontSize: 52, color: 'text.secondary', opacity: 0.3, mb: 1 }} />
+          <Typography variant="subtitle2" fontWeight={700} color="text.secondary">
+            No hay inscripciones aún
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ mt: 0.4 }}>
+            Las nuevas inscripciones aparecerán aquí automáticamente.
+          </Typography>
+        </Box>
+      ) : (
+        <Stack
+          spacing={1.2}
+          sx={{
+            maxHeight: 460,
+            overflowY: 'auto',
+            pr: 0.5,
+            '&::-webkit-scrollbar': { width: '6px' },
+            '&::-webkit-scrollbar-track': {
+              background: isDark ? alpha('#fff', 0.04) : alpha('#000', 0.04),
+              borderRadius: '10px',
+            },
+            '&::-webkit-scrollbar-thumb': {
+              background: isDark ? alpha('#fff', 0.18) : alpha('#000', 0.18),
+              borderRadius: '10px',
+            },
+          }}
+        >
+          {inscripciones.map((inscripcion) => {
+            const estadoCfg = getEstadoInscripcionBadgeConfig(inscripcion.estado);
+
+            return (
+              <Box
+                key={inscripcion.id}
+                onClick={() => handleVerInscripcion(inscripcion.id)}
+                sx={{
+                  p: 1.5,
+                  borderRadius: '14px',
+                  border: `1px solid ${alpha(isDark ? '#fff' : '#000', 0.06)}`,
+                  bgcolor: isDark ? alpha('#fff', 0.015) : alpha('#000', 0.01),
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 1.5,
+                  cursor: 'pointer',
+                  transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                  '&:hover': {
+                    borderColor: accentColor,
+                    bgcolor: alpha(accentColor, isDark ? 0.06 : 0.03),
+                    transform: 'translateX(2px)',
+                  },
+                }}
+              >
+                <Avatar
                   sx={{
-                    borderRadius: '12px',
-                    mb: 1,
-                    transition: 'all 0.2s ease',
-                    '&:hover': {
-                      bgcolor: isDark ? alpha('#fff', 0.05) : alpha('#000', 0.02),
-                    },
+                    width: 40,
+                    height: 40,
+                    bgcolor: estadoCfg.bg,
+                    color: estadoCfg.color,
+                    border: `1px solid ${alpha(estadoCfg.color, 0.25)}`,
+                    fontWeight: 800,
+                    fontSize: '0.82rem',
+                    flexShrink: 0,
                   }}
-                  secondaryAction={
-                    <Tooltip title="Ver detalles">
-                      <IconButton
-                        edge="end"
-                        onClick={() => handleVerInscripcion(inscripcion.id)}
-                        sx={{
-                          color: isDark ? '#facc15' : '#0288d1',
-                        }}
-                      >
-                        <Visibility />
-                      </IconButton>
-                    </Tooltip>
-                  }
                 >
-                  <ListItemAvatar>
-                    <Avatar
+                  {getInitials(inscripcion.nombres, inscripcion.apellido_paterno)}
+                </Avatar>
+
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, flexWrap: 'wrap', mb: 0.35 }}>
+                    <Typography variant="body2" fontWeight={700} noWrap sx={{ maxWidth: 200 }}>
+                      {inscripcion.nombres} {inscripcion.apellido_paterno}
+                    </Typography>
+                    <Chip
+                      icon={estadoCfg.icon}
+                      label={estadoCfg.label}
+                      size="small"
                       sx={{
-                        bgcolor: alpha(estadoConfig.color, 0.1),
-                        color: estadoConfig.color,
+                        height: 20,
+                        fontSize: '0.62rem',
+                        bgcolor: estadoCfg.bg,
+                        color: estadoCfg.color,
                         fontWeight: 700,
-                        fontSize: '0.875rem',
+                        border: `1px solid ${alpha(estadoCfg.color, 0.25)}`,
+                        '& .MuiChip-icon': { ml: 0.4 },
                       }}
-                    >
-                      {getInitials(inscripcion.nombres, inscripcion.apellido_paterno)}
-                    </Avatar>
-                  </ListItemAvatar>
-                  <ListItemText
-                    primary={
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                          {inscripcion.nombres} {inscripcion.apellido_paterno}
-                        </Typography>
-                        <Chip
-                          icon={estadoConfig.icon}
-                          label={estadoConfig.label}
-                          size="small"
-                          sx={{
-                            height: 20,
-                            fontSize: '0.65rem',
-                            bgcolor: alpha(estadoConfig.color, 0.1),
-                            color: estadoConfig.color,
-                            fontWeight: 600,
-                            '& .MuiChip-icon': {
-                              fontSize: 14,
-                              color: estadoConfig.color,
-                            },
-                          }}
-                        />
-                      </Box>
-                    }
-                    secondary={
-                      <Box>
-                        <Typography
-                          variant="caption"
-                          color="text.secondary"
-                          sx={{ display: 'block' }}
-                        >
-                          {inscripcion.curso_nombre || 'Curso no especificado'}
-                        </Typography>
-                        <Typography
-                          variant="caption"
-                          sx={{
-                            color: isDark ? '#94a3b8' : '#64748b',
-                            fontSize: '0.7rem',
-                          }}
-                        >
-                          {formatTiempo(inscripcion.created_at)}
-                        </Typography>
-                      </Box>
-                    }
-                  />
-                </ListItem>
-              );
-            })}
-          </List>
-        )}
-      </CardContent>
-    </Card>
+                    />
+                  </Box>
+
+                  <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
+                    {inscripcion.curso_nombre || 'Curso no especificado'}
+                  </Typography>
+
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, mt: 0.5, flexWrap: 'wrap' }}>
+                    <Chip
+                      label={inscripcion.codigo_inscripcion}
+                      size="small"
+                      sx={{
+                        height: 18,
+                        fontFamily: 'monospace',
+                        fontSize: '0.6rem',
+                        fontWeight: 700,
+                        bgcolor: alpha(accentColor, 0.1),
+                        color: accentColor,
+                      }}
+                    />
+                    {inscripcion.metodo_pago && (
+                      <Chip
+                        icon={
+                          inscripcion.metodo_pago === 'qr' ? (
+                            <QrCode2Icon sx={{ fontSize: 11 }} />
+                          ) : (
+                            <PaymentsIcon sx={{ fontSize: 11 }} />
+                          )
+                        }
+                        label={inscripcion.metodo_pago === 'qr' ? 'QR' : 'Efectivo'}
+                        size="small"
+                        sx={{
+                          height: 18,
+                          fontSize: '0.6rem',
+                          fontWeight: 700,
+                          bgcolor: isDark ? alpha('#fff', 0.06) : alpha('#000', 0.05),
+                          color: 'text.secondary',
+                          '& .MuiChip-icon': { ml: 0.35, color: 'text.secondary' },
+                        }}
+                      />
+                    )}
+                    <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.68rem' }}>
+                      {formatTiempo(inscripcion.created_at)}
+                    </Typography>
+                  </Box>
+                </Box>
+
+                <Tooltip title="Ver inscripción">
+                  <IconButton
+                    size="small"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleVerInscripcion(inscripcion.id);
+                    }}
+                    sx={{
+                      color: accentColor,
+                      bgcolor: alpha(accentColor, 0.08),
+                      flexShrink: 0,
+                      '&:hover': {
+                        bgcolor: alpha(accentColor, 0.18),
+                      },
+                    }}
+                  >
+                    <VisibilityIcon sx={{ fontSize: 18 }} />
+                  </IconButton>
+                </Tooltip>
+              </Box>
+            );
+          })}
+        </Stack>
+      )}
+    </Paper>
   );
 };

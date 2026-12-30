@@ -1,33 +1,32 @@
 // components/cursosVacacionales/CursosPopulares.tsx
 'use client';
+
 import React from 'react';
 import {
   Box,
-  Card,
-  CardContent,
+  Paper,
   Typography,
-  List,
-  ListItem,
-  ListItemAvatar,
   Avatar,
-  ListItemText,
   LinearProgress,
   Chip,
   Skeleton,
-  useTheme,
-  alpha,
+  Button,
   IconButton,
   Tooltip,
+  Stack,
+  alpha,
 } from '@mui/material';
 import {
-  EmojiEvents,
-  LocalFireDepartment,
-  TrendingUp,
-  Visibility,
+  EmojiEvents as EmojiEventsIcon,
+  LocalFireDepartment as LocalFireDepartmentIcon,
+  TrendingUp as TrendingUpIcon,
+  Visibility as VisibilityIcon,
+  ChevronRight as ChevronRightIcon,
 } from '@mui/icons-material';
 import { useQuery } from '@tanstack/react-query';
-import cursoVacacionalService from '@/services/cursoVacacionalService';
 import { useRouter } from 'next/navigation';
+import cursoVacacionalService from '@/services/cursoVacacionalService';
+import { getOcupacionColor, usePalette } from './common';
 
 interface CursosPopularesProps {
   periodoId: number;
@@ -41,41 +40,42 @@ interface CursoPopular {
   cupos_ocupados: number;
   cupos_disponibles: number;
   costo: number;
-  total_inscripciones: number;
   porcentaje_ocupacion: number;
 }
 
 export const CursosPopulares: React.FC<CursosPopularesProps> = ({ periodoId }) => {
-  const theme = useTheme();
   const router = useRouter();
-  const isDark = theme.palette.mode === 'dark';
+  const { isDark, gold: accentColor } = usePalette();
 
-  // Query para obtener cursos populares
   const { data: cursos, isLoading } = useQuery<CursoPopular[]>({
     queryKey: ['cursos-populares', periodoId],
     queryFn: async () => {
-      // Aquí deberías tener un endpoint específico en tu servicio
-      // Por ahora simulamos obteniendo todos y ordenando
       const response = await cursoVacacionalService.cursos.listar({
         periodo_vacacional_id: periodoId,
         activo: true,
         limit: 100,
       });
-      
-      return response.cursos
-        .sort((a, b) => b.cupos_ocupados - a.cupos_ocupados)
+
+      return (response.cursos || [])
+        .sort((a, b) => (Number(b.cupos_ocupados) || 0) - (Number(a.cupos_ocupados) || 0))
         .slice(0, 5)
-        .map(curso => ({
-          id: curso.id,
-          nombre: curso.nombre,
-          codigo: curso.codigo,
-          cupos_totales: curso.cupos_totales,
-          cupos_ocupados: curso.cupos_ocupados,
-          cupos_disponibles: curso.cupos_disponibles,
-          costo: curso.costo,
-          total_inscripciones: curso.cupos_ocupados,
-          porcentaje_ocupacion: (curso.cupos_ocupados / curso.cupos_totales) * 100,
-        }));
+        .map((curso) => {
+          const totales = Number(curso.cupos_totales) || 0;
+          const ocupados = Number(curso.cupos_ocupados) || 0;
+          const disponibles = Number(curso.cupos_disponibles) || 0;
+          const pct = totales > 0 ? Math.min(100, Math.round((ocupados / totales) * 100)) : 0;
+
+          return {
+            id: curso.id,
+            nombre: curso.nombre,
+            codigo: curso.codigo,
+            cupos_totales: totales,
+            cupos_ocupados: ocupados,
+            cupos_disponibles: disponibles,
+            costo: Number(curso.costo) || 0,
+            porcentaje_ocupacion: pct,
+          };
+        });
     },
     enabled: !!periodoId,
   });
@@ -83,21 +83,14 @@ export const CursosPopulares: React.FC<CursosPopularesProps> = ({ periodoId }) =
   const getMedalColor = (index: number) => {
     switch (index) {
       case 0:
-        return '#fbbf24'; // Oro
+        return '#eab308'; // Oro
       case 1:
         return '#94a3b8'; // Plata
       case 2:
-        return '#cd7f32'; // Bronce
+        return '#d97706'; // Bronce
       default:
-        return isDark ? '#64748b' : '#94a3b8';
+        return '#64748b';
     }
-  };
-
-  const getMedalIcon = (index: number) => {
-    if (index < 3) {
-      return <EmojiEvents />;
-    }
-    return <LocalFireDepartment />;
   };
 
   const handleVerCurso = (cursoId: number) => {
@@ -105,177 +98,264 @@ export const CursosPopulares: React.FC<CursosPopularesProps> = ({ periodoId }) =
   };
 
   return (
-    <Card
+    <Paper
+      elevation={0}
       sx={{
+        p: { xs: 2.5, md: 3 },
         height: '100%',
-        borderRadius: '20px',
-        background: isDark
-          ? 'linear-gradient(135deg, rgba(15, 23, 42, 0.9) 0%, rgba(30, 41, 59, 0.9) 100%)'
-          : 'linear-gradient(135deg, rgba(255, 255, 255, 0.9) 0%, rgba(248, 250, 252, 0.9) 100%)',
-        backdropFilter: 'blur(20px)',
-        border: `1px solid ${isDark ? alpha('#fff', 0.1) : alpha('#000', 0.05)}`,
+        borderRadius: '18px',
+        bgcolor: isDark ? alpha('#fff', 0.02) : '#fff',
+        border: `1px solid ${alpha(isDark ? '#fff' : '#000', 0.08)}`,
+        boxShadow: isDark
+          ? '0 4px 20px rgba(0,0,0,0.2)'
+          : '0 4px 20px rgba(0,0,0,0.03)',
+        display: 'flex',
+        flexDirection: 'column',
       }}
     >
-      <CardContent>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3 }}>
-          <Avatar
+      {/* Header */}
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 1.5,
+          mb: 2.5,
+        }}
+      >
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.8 }}>
+          <Box
             sx={{
-              bgcolor: alpha('#f59e0b', 0.1),
+              width: 44,
+              height: 44,
+              borderRadius: '12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              bgcolor: alpha('#f59e0b', 0.14),
               color: '#f59e0b',
+              flexShrink: 0,
             }}
           >
-            <TrendingUp />
-          </Avatar>
+            <TrendingUpIcon />
+          </Box>
           <Box>
-            <Typography variant="h6" sx={{ fontWeight: 700 }}>
+            <Typography variant="h6" sx={{ fontWeight: 800, fontSize: '1.05rem', lineHeight: 1.2 }}>
               Cursos Más Populares
             </Typography>
             <Typography variant="caption" color="text.secondary">
-              Top 5 con más inscripciones
+              Top 5 con mayor ocupación
             </Typography>
           </Box>
         </Box>
 
-        {isLoading ? (
-          <List>
-            {[...Array(5)].map((_, index) => (
-              <ListItem key={index}>
-                <ListItemAvatar>
-                  <Skeleton variant="circular" width={40} height={40} />
-                </ListItemAvatar>
-                <ListItemText
-                  primary={<Skeleton width="60%" />}
-                  secondary={<Skeleton width="40%" />}
-                />
-              </ListItem>
-            ))}
-          </List>
-        ) : !cursos || cursos.length === 0 ? (
-          <Box
-            sx={{
-              textAlign: 'center',
-              py: 4,
-            }}
-          >
-            <LocalFireDepartment sx={{ fontSize: 60, color: 'text.secondary', mb: 2 }} />
-            <Typography color="text.secondary">
-              No hay cursos registrados aún
-            </Typography>
-          </Box>
-        ) : (
-          <List sx={{ p: 0 }}>
-            {cursos.map((curso, index) => (
-              <ListItem
+        <Button
+          size="small"
+          endIcon={<ChevronRightIcon sx={{ fontSize: 16 }} />}
+          onClick={() => router.push('/dashboard/CursosVacacionales/cursos')}
+          sx={{
+            borderRadius: '10px',
+            textTransform: 'none',
+            fontWeight: 700,
+            fontSize: '0.78rem',
+            color: accentColor,
+            '&:hover': {
+              bgcolor: alpha(accentColor, 0.1),
+            },
+          }}
+        >
+          Ver todos
+        </Button>
+      </Box>
+
+      {/* Content */}
+      {isLoading ? (
+        <Stack spacing={1.5}>
+          {[...Array(5)].map((_, index) => (
+            <Box
+              key={index}
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1.5,
+                p: 1.5,
+                borderRadius: '14px',
+                border: `1px solid ${alpha(isDark ? '#fff' : '#000', 0.06)}`,
+              }}
+            >
+              <Skeleton variant="circular" width={40} height={40} />
+              <Box sx={{ flex: 1 }}>
+                <Skeleton width="60%" height={20} />
+                <Skeleton width="100%" height={8} sx={{ mt: 1, borderRadius: 4 }} />
+              </Box>
+            </Box>
+          ))}
+        </Stack>
+      ) : !cursos || cursos.length === 0 ? (
+        <Box
+          sx={{
+            flex: 1,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            textAlign: 'center',
+            py: 5,
+          }}
+        >
+          <LocalFireDepartmentIcon
+            sx={{ fontSize: 52, color: 'text.secondary', opacity: 0.3, mb: 1 }}
+          />
+          <Typography variant="subtitle2" fontWeight={700} color="text.secondary">
+            No hay cursos registrados aún
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ mt: 0.4 }}>
+            Crea cursos activos en este periodo para ver su demanda.
+          </Typography>
+        </Box>
+      ) : (
+        <Stack spacing={1.2}>
+          {cursos.map((curso, index) => {
+            const medalColor = getMedalColor(index);
+            const ocupColor = getOcupacionColor(curso.porcentaje_ocupacion);
+            const estaLleno = curso.cupos_totales > 0 && curso.cupos_disponibles <= 0;
+
+            return (
+              <Box
                 key={curso.id}
+                onClick={() => handleVerCurso(curso.id)}
                 sx={{
-                  borderRadius: '12px',
-                  mb: 1,
-                  transition: 'all 0.2s ease',
+                  p: 1.5,
+                  borderRadius: '14px',
+                  border: `1px solid ${alpha(isDark ? '#fff' : '#000', 0.06)}`,
+                  bgcolor: isDark ? alpha('#fff', 0.015) : alpha('#000', 0.01),
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 1.5,
+                  cursor: 'pointer',
+                  transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
                   '&:hover': {
-                    bgcolor: isDark ? alpha('#fff', 0.05) : alpha('#000', 0.02),
+                    borderColor: accentColor,
+                    bgcolor: alpha(accentColor, isDark ? 0.06 : 0.03),
+                    transform: 'translateX(2px)',
                   },
                 }}
-                secondaryAction={
-                  <Tooltip title="Ver detalles">
-                    <IconButton
-                      edge="end"
-                      onClick={() => handleVerCurso(curso.id)}
-                      sx={{
-                        color: isDark ? '#facc15' : '#0288d1',
-                      }}
-                    >
-                      <Visibility />
-                    </IconButton>
-                  </Tooltip>
-                }
               >
-                <ListItemAvatar>
-                  <Avatar
-                    sx={{
-                      bgcolor: alpha(getMedalColor(index), 0.1),
-                      color: getMedalColor(index),
-                      fontWeight: 800,
-                    }}
-                  >
-                    {getMedalIcon(index)}
-                  </Avatar>
-                </ListItemAvatar>
-                <ListItemText
-                  primary={
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        {curso.nombre}
-                      </Typography>
-                      {index === 0 && (
-                        <Chip
-                          label="Top"
-                          size="small"
-                          sx={{
-                            height: 20,
-                            fontSize: '0.65rem',
-                            bgcolor: alpha('#fbbf24', 0.1),
-                            color: '#fbbf24',
-                            fontWeight: 700,
-                          }}
-                        />
-                      )}
-                    </Box>
-                  }
-                  secondary={
-                    <Box sx={{ mt: 1 }}>
-                      <Box
+                <Avatar
+                  sx={{
+                    width: 40,
+                    height: 40,
+                    bgcolor: alpha(medalColor, 0.14),
+                    color: medalColor,
+                    fontWeight: 800,
+                    fontSize: '0.85rem',
+                    border: `1px solid ${alpha(medalColor, 0.28)}`,
+                    flexShrink: 0,
+                  }}
+                >
+                  {index < 3 ? <EmojiEventsIcon sx={{ fontSize: 20 }} /> : `#${index + 1}`}
+                </Avatar>
+
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, flexWrap: 'wrap', mb: 0.6 }}>
+                    <Typography
+                      variant="body2"
+                      fontWeight={700}
+                      noWrap
+                      sx={{ maxWidth: { xs: 160, sm: 240 } }}
+                    >
+                      {curso.nombre}
+                    </Typography>
+                    {index === 0 && (
+                      <Chip
+                        label="Top #1"
+                        size="small"
                         sx={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          mb: 0.5,
-                        }}
-                      >
-                        <Typography variant="caption" color="text.secondary">
-                          {curso.cupos_ocupados} de {curso.cupos_totales} cupos
-                        </Typography>
-                        <Typography
-                          variant="caption"
-                          sx={{
-                            fontWeight: 600,
-                            color:
-                              curso.porcentaje_ocupacion >= 90
-                                ? '#10b981'
-                                : curso.porcentaje_ocupacion >= 70
-                                ? '#f59e0b'
-                                : '#6b7280',
-                          }}
-                        >
-                          {curso.porcentaje_ocupacion.toFixed(0)}%
-                        </Typography>
-                      </Box>
-                      <LinearProgress
-                        variant="determinate"
-                        value={curso.porcentaje_ocupacion}
-                        sx={{
-                          height: 6,
-                          borderRadius: 3,
-                          backgroundColor: isDark
-                            ? alpha('#fff', 0.1)
-                            : alpha('#000', 0.1),
-                          '& .MuiLinearProgress-bar': {
-                            borderRadius: 3,
-                            backgroundColor:
-                              curso.porcentaje_ocupacion >= 90
-                                ? '#10b981'
-                                : curso.porcentaje_ocupacion >= 70
-                                ? '#f59e0b'
-                                : '#6b7280',
-                          },
+                          height: 19,
+                          fontSize: '0.62rem',
+                          bgcolor: alpha('#eab308', 0.15),
+                          color: '#eab308',
+                          fontWeight: 800,
                         }}
                       />
-                    </Box>
-                  }
-                />
-              </ListItem>
-            ))}
-          </List>
-        )}
-      </CardContent>
-    </Card>
+                    )}
+                    {estaLleno && (
+                      <Chip
+                        label="Lleno"
+                        size="small"
+                        sx={{
+                          height: 19,
+                          fontSize: '0.62rem',
+                          bgcolor: alpha('#ef4444', 0.15),
+                          color: '#ef4444',
+                          fontWeight: 800,
+                        }}
+                      />
+                    )}
+                    <Chip
+                      label={`Bs. ${curso.costo.toLocaleString('es-BO', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`}
+                      size="small"
+                      sx={{
+                        height: 19,
+                        fontSize: '0.62rem',
+                        bgcolor: isDark ? alpha('#fff', 0.06) : alpha('#000', 0.05),
+                        color: 'text.secondary',
+                        fontWeight: 700,
+                      }}
+                    />
+                  </Box>
+
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.4 }}>
+                    <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                      {curso.cupos_ocupados} / {curso.cupos_totales} cupos
+                    </Typography>
+                    <Typography
+                      variant="caption"
+                      sx={{ fontWeight: 800, color: estaLleno ? '#ef4444' : ocupColor }}
+                    >
+                      {curso.porcentaje_ocupacion}%
+                    </Typography>
+                  </Box>
+
+                  <LinearProgress
+                    variant="determinate"
+                    value={curso.porcentaje_ocupacion}
+                    sx={{
+                      height: 6,
+                      borderRadius: 3,
+                      bgcolor: alpha(estaLleno ? '#ef4444' : ocupColor, 0.15),
+                      '& .MuiLinearProgress-bar': {
+                        borderRadius: 3,
+                        bgcolor: estaLleno ? '#ef4444' : ocupColor,
+                      },
+                    }}
+                  />
+                </Box>
+
+                <Tooltip title="Ver detalle del curso">
+                  <IconButton
+                    size="small"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleVerCurso(curso.id);
+                    }}
+                    sx={{
+                      color: accentColor,
+                      bgcolor: alpha(accentColor, 0.08),
+                      flexShrink: 0,
+                      '&:hover': {
+                        bgcolor: alpha(accentColor, 0.18),
+                      },
+                    }}
+                  >
+                    <VisibilityIcon sx={{ fontSize: 18 }} />
+                  </IconButton>
+                </Tooltip>
+              </Box>
+            );
+          })}
+        </Stack>
+      )}
+    </Paper>
   );
 };
