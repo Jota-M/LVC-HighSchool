@@ -18,7 +18,6 @@ import {
   alpha,
   Pagination,
   Fade,
-  LinearProgress,
 } from "@mui/material";
 import {
   EventAvailable,
@@ -31,7 +30,6 @@ import {
   EmojiEvents,
   GridView,
   ViewList,
-  Group,
   Bolt,
   LocalOffer,
   MenuBook,
@@ -91,6 +89,79 @@ const float = keyframes`
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const MINI_CARD_ICONS = [School, MenuBook, Palette, Science, EmojiEvents];
+
+interface CursoImageFrameProps {
+  fotoUrl: string | null;
+  nombre: string;
+  isDark: boolean;
+  className?: string;
+  iconSize?: number;
+}
+
+const CursoImageFrame: React.FC<CursoImageFrameProps> = ({
+  fotoUrl,
+  nombre,
+  isDark,
+  className,
+  iconSize = 72,
+}) => {
+  if (!fotoUrl) {
+    return (
+      <Box
+        sx={{
+          width: "100%",
+          height: "100%",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          background: "linear-gradient(135deg, #01579b 0%, #0288d1 100%)",
+        }}
+      >
+        <School sx={{ fontSize: iconSize, color: alpha("#fff", 0.45) }} />
+      </Box>
+    );
+  }
+
+  return (
+    <>
+      <Box
+        component="img"
+        src={fotoUrl}
+        alt=""
+        aria-hidden="true"
+        sx={{
+          position: "absolute",
+          inset: 0,
+          width: "100%",
+          height: "100%",
+          objectFit: "cover",
+          transform: "scale(1.18)",
+          filter: isDark
+            ? "blur(18px) brightness(0.45) saturate(1.2)"
+            : "blur(18px) brightness(0.92) saturate(1.15)",
+          opacity: isDark ? 0.8 : 0.45,
+          pointerEvents: "none",
+        }}
+      />
+      <CardMedia
+        component="img"
+        image={fotoUrl}
+        alt={nombre}
+        className={className}
+        sx={{
+          position: "relative",
+          zIndex: 1,
+          width: "100%",
+          height: "100%",
+          objectFit: "contain",
+          objectPosition: "center",
+          display: "block",
+          transition: "transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)",
+        }}
+      />
+    </>
+  );
+};
 
 const PACKAGE_ACCENTS = [
   { light: "#01579b", dark: "#38bdf8", grad: "linear-gradient(90deg, #01579b, #0288d1)" },
@@ -1271,7 +1342,7 @@ export default function CursosVacacionalesPage() {
                                   ? "0 20px 40px -12px rgba(250, 204, 21, 0.2)"
                                   : "0 20px 40px -12px rgba(1, 87, 155, 0.16)",
                                 "& .curso-image": {
-                                  transform: "scale(1.06)",
+                                  transform: "scale(1.03)",
                                 },
                                 "& .curso-cta": {
                                   bgcolor: "#facc15",
@@ -1281,51 +1352,22 @@ export default function CursosVacacionalesPage() {
                               },
                             }}
                           >
-                            {/* Imagen limpia estilo lookbook */}
+                            {/* Imagen completa sin recorte */}
                             <Box
                               sx={{
                                 position: "relative",
-                                height: 235,
+                                width: "100%",
+                                aspectRatio: "4 / 3",
                                 overflow: "hidden",
-                                background: curso.foto_url
-                                  ? "transparent"
-                                  : "linear-gradient(135deg, #01579b 0%, #0288d1 100%)",
+                                bgcolor: isDark ? "#0b1426" : "#f1f5f9",
                               }}
                             >
-                              {curso.foto_url ? (
-                                <CardMedia
-                                  component="img"
-                                  image={curso.foto_url}
-                                  alt={curso.nombre}
-                                  className="curso-image"
-                                  sx={{
-                                    height: "100%",
-                                    objectFit: "cover",
-                                    transition: "transform 0.55s cubic-bezier(0.22, 1, 0.36, 1)",
-                                  }}
-                                />
-                              ) : (
-                                <Box
-                                  sx={{
-                                    height: "100%",
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                  }}
-                                >
-                                  <School sx={{ fontSize: 72, color: alpha("#fff", 0.45) }} />
-                                </Box>
-                              )}
-
-                              {/* Gradiente inferior sutil para legibilidad de badge */}
-                              <Box
-                                sx={{
-                                  position: "absolute",
-                                  inset: 0,
-                                  background:
-                                    "linear-gradient(to top, rgba(2,6,23,0.45) 0%, transparent 45%)",
-                                  pointerEvents: "none",
-                                }}
+                              <CursoImageFrame
+                                fotoUrl={curso.foto_url}
+                                nombre={curso.nombre}
+                                isDark={isDark}
+                                className="curso-image"
+                                iconSize={72}
                               />
 
                               {esPopular && (
@@ -1537,66 +1579,47 @@ export default function CursosVacacionalesPage() {
                                 ? "0 12px 32px rgba(250, 204, 21, 0.14)"
                                 : "0 12px 32px rgba(1, 87, 155, 0.12)",
                               "& .curso-image-list": {
-                                transform: "scale(1.06)",
+                                transform: "scale(1.03)",
                               },
                             },
                           }}
                         >
-                          {esPopular && (
-                            <Chip
-                              icon={<Star sx={{ color: "#111827 !important" }} />}
-                              label="Popular"
-                              size="small"
-                              sx={{
-                                position: "absolute",
-                                top: 12,
-                                left: { xs: 12, sm: 200 },
-                                zIndex: 2,
-                                bgcolor: "#facc15",
-                                color: "#111827",
-                                fontWeight: 800,
-                              }}
-                            />
-                          )}
-
-                          {/* Imagen */}
+                          {/* Imagen completa sin recorte */}
                           <Box
                             sx={{
-                              width: { xs: "100%", sm: 270 },
-                              height: { xs: 195, sm: "auto" },
+                              width: { xs: "100%", sm: 280, md: 320 },
+                              flexShrink: 0,
+                              aspectRatio: "4 / 3",
                               minHeight: { sm: 210 },
+                              alignSelf: "stretch",
                               position: "relative",
                               overflow: "hidden",
-                              background: curso.foto_url
-                                ? "transparent"
-                                : "linear-gradient(135deg, #01579b, #0288d1)",
+                              bgcolor: isDark ? "#0b1426" : "#f1f5f9",
                             }}
                           >
-                            {curso.foto_url ? (
-                              <CardMedia
-                                component="img"
-                                image={curso.foto_url}
-                                alt={curso.nombre}
-                                className="curso-image-list"
+                            <CursoImageFrame
+                              fotoUrl={curso.foto_url}
+                              nombre={curso.nombre}
+                              isDark={isDark}
+                              className="curso-image-list"
+                              iconSize={74}
+                            />
+
+                            {esPopular && (
+                              <Chip
+                                icon={<Star sx={{ color: "#111827 !important" }} />}
+                                label="Popular"
+                                size="small"
                                 sx={{
-                                  width: "100%",
-                                  height: "100%",
-                                  objectFit: "cover",
-                                  transition: "transform 0.5s",
+                                  position: "absolute",
+                                  top: 12,
+                                  right: 12,
+                                  zIndex: 2,
+                                  bgcolor: "#facc15",
+                                  color: "#111827",
+                                  fontWeight: 800,
                                 }}
                               />
-                            ) : (
-                              <Box
-                                sx={{
-                                  width: "100%",
-                                  height: "100%",
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                }}
-                              >
-                                <School sx={{ fontSize: 74, color: alpha("#fff", 0.45) }} />
-                              </Box>
                             )}
 
                             <Chip
@@ -1607,6 +1630,7 @@ export default function CursosVacacionalesPage() {
                                 position: "absolute",
                                 bottom: 12,
                                 left: 12,
+                                zIndex: 2,
                                 bgcolor: alpha(cuposColor, 0.92),
                                 color: "#fff",
                                 fontWeight: 700,
@@ -1676,41 +1700,7 @@ export default function CursosVacacionalesPage() {
                                     </Box>
                                   </Stack>
                                 )}
-
-                                <Stack direction="row" alignItems="center" spacing={1}>
-                                  <Group sx={{ color: "#f59e0b", fontSize: 20 }} />
-                                  <Box>
-                                    <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-                                      Inscritos
-                                    </Typography>
-                                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                                      {curso.cupos_totales - curso.cupos_disponibles} /{" "}
-                                      {curso.cupos_totales}
-                                    </Typography>
-                                  </Box>
-                                </Stack>
                               </Stack>
-
-                              <Box sx={{ mt: 2 }}>
-                                <LinearProgress
-                                  variant="determinate"
-                                  value={ocupacion}
-                                  sx={{
-                                    height: 7,
-                                    borderRadius: 4,
-                                    backgroundColor: isDark
-                                      ? alpha("#fff", 0.08)
-                                      : alpha("#000", 0.06),
-                                    "& .MuiLinearProgress-bar": {
-                                      borderRadius: 4,
-                                      background: `linear-gradient(90deg, ${cuposColor}, ${alpha(
-                                        cuposColor,
-                                        0.7
-                                      )})`,
-                                    },
-                                  }}
-                                />
-                              </Box>
                             </Box>
 
                             {/* Precio y acción */}
