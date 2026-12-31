@@ -47,6 +47,8 @@ import {
   QrCode2,
   PictureAsPdf,
   WhatsApp as WhatsAppIcon,
+  OpenInNew,
+  ReceiptLong,
 } from '@mui/icons-material';
 import { useRouter, useParams } from 'next/navigation';
 import {
@@ -73,10 +75,18 @@ export const InscripcionDetalle: React.FC = () => {
   const [estadoDialogOpen, setEstadoDialogOpen] = useState(false);
   const [nuevoEstado, setNuevoEstado] = useState<EstadoInscripcionVacacional>('pendiente');
   const [motivoRechazo, setMotivoRechazo] = useState('');
+  const [comprobanteDialogOpen, setComprobanteDialogOpen] = useState(false);
 
   // Hooks
   const { inscripcion, isLoading } = useInscripcionVacacional(inscripcionId);
-  const { consultarSIP, cambiarEstado, isConsultandoSIP, isCambiandoEstado } = useInscripcionesVacacionales();
+  const {
+    consultarSIP,
+    verificarPago,
+    cambiarEstado,
+    isConsultandoSIP,
+    isVerificandoPago,
+    isCambiandoEstado,
+  } = useInscripcionesVacacionales();
   const { previsualizarPDF, enviarReciboWhatsApp, isSendingWhatsApp } = useInscripcionPDF();
 
   const handleBack = () => {
@@ -319,6 +329,29 @@ export const InscripcionDetalle: React.FC = () => {
                           }}
                         >
                           {isSendingWhatsApp ? 'Enviando...' : 'WhatsApp'}
+                        </Button>
+                      </Tooltip>
+                    )}
+                    {!inscripcion.pago_verificado && inscripcion.metodo_pago === 'qr_estatico' && (
+                      <Tooltip title="Aprobar manualmente el comprobante de pago">
+                        <Button
+                          variant="contained"
+                          size="small"
+                          onClick={() => verificarPago(inscripcion.id)}
+                          disabled={isVerificandoPago}
+                          startIcon={<VerifiedUser />}
+                          sx={{
+                            borderRadius: '12px',
+                            textTransform: 'none',
+                            fontWeight: 600,
+                            bgcolor: '#10b981',
+                            color: '#fff',
+                            '&:hover': {
+                              bgcolor: '#059669',
+                            },
+                          }}
+                        >
+                          {isVerificandoPago ? 'Verificando...' : 'Verificar Pago'}
                         </Button>
                       </Tooltip>
                     )}
@@ -695,8 +728,20 @@ export const InscripcionDetalle: React.FC = () => {
                     </Typography>
                     <Box sx={{ mt: 0.5 }}>
                       <Chip
-                        icon={inscripcion.metodo_pago === 'qr' ? <QrCode2 /> : <AttachMoney />}
-                        label={inscripcion.metodo_pago === 'efectivo' ? 'Efectivo' : 'QR SIP (Banco BISA)'}
+                        icon={
+                          inscripcion.metodo_pago === 'efectivo'
+                            ? <AttachMoney />
+                            : inscripcion.metodo_pago === 'qr_estatico'
+                              ? <ReceiptLong />
+                              : <QrCode2 />
+                        }
+                        label={
+                          inscripcion.metodo_pago === 'efectivo'
+                            ? 'Efectivo'
+                            : inscripcion.metodo_pago === 'qr_estatico'
+                              ? 'QR Estático (Comprobante)'
+                              : 'QR SIP (Banco BISA)'
+                        }
                         size="small"
                         variant="outlined"
                         sx={{ fontWeight: 600 }}
@@ -727,9 +772,65 @@ export const InscripcionDetalle: React.FC = () => {
                   {inscripcion.numero_referencia && (
                     <Box>
                       <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                        N° OPERACIÓN / REFERENCIA BANCARIA
+                        {inscripcion.metodo_pago === 'qr_estatico'
+                          ? 'N° DE COMPROBANTE / REFERENCIA'
+                          : 'N° OPERACIÓN / REFERENCIA BANCARIA'}
                       </Typography>
-                      <Typography variant="body1">{inscripcion.numero_referencia}</Typography>
+                      <Typography variant="body1" sx={{ fontWeight: 600 }}>
+                        {inscripcion.numero_referencia}
+                      </Typography>
+                    </Box>
+                  )}
+
+                  {inscripcion.comprobante_pago_url && (
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', mb: 1 }}>
+                        COMPROBANTE DE PAGO
+                      </Typography>
+                      <Box
+                        onClick={() => setComprobanteDialogOpen(true)}
+                        sx={{
+                          position: 'relative',
+                          borderRadius: '14px',
+                          overflow: 'hidden',
+                          border: `1.5px solid ${isDark ? alpha('#fff', 0.14) : alpha('#01579b', 0.18)}`,
+                          cursor: 'pointer',
+                          maxWidth: 320,
+                          bgcolor: isDark ? '#0b1426' : '#f8fafc',
+                          transition: 'all 0.2s ease',
+                          '&:hover': {
+                            borderColor: isDark ? '#facc15' : '#0288d1',
+                            transform: 'translateY(-2px)',
+                          },
+                        }}
+                      >
+                        <Box
+                          component="img"
+                          src={inscripcion.comprobante_pago_url}
+                          alt="Comprobante de pago"
+                          sx={{
+                            width: '100%',
+                            maxHeight: 240,
+                            objectFit: 'contain',
+                            display: 'block',
+                          }}
+                        />
+                        <Box
+                          sx={{
+                            px: 1.5,
+                            py: 0.75,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            borderTop: `1px solid ${isDark ? alpha('#fff', 0.08) : alpha('#000', 0.06)}`,
+                          }}
+                        >
+                          <Typography variant="caption" sx={{ fontWeight: 700 }}>
+                            Ver imagen completa
+                          </Typography>
+                          <OpenInNew sx={{ fontSize: 15, color: isDark ? '#facc15' : '#0288d1' }} />
+                        </Box>
+                      </Box>
                     </Box>
                   )}
 
@@ -1056,6 +1157,57 @@ export const InscripcionDetalle: React.FC = () => {
             }}
           >
             {isCambiandoEstado ? 'Cambiando...' : 'Cambiar Estado'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Dialog para ver comprobante completo */}
+      <Dialog
+        open={comprobanteDialogOpen}
+        onClose={() => setComprobanteDialogOpen(false)}
+        maxWidth="md"
+        fullWidth
+        PaperProps={{
+          sx: {
+            borderRadius: '20px',
+            backgroundColor: isDark ? 'rgba(15, 23, 42, 0.96)' : '#ffffff',
+          },
+        }}
+      >
+        <DialogTitle sx={{ fontWeight: 700, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span>Comprobante de Pago {inscripcion.numero_referencia ? `— N° ${inscripcion.numero_referencia}` : ''}</span>
+          {inscripcion.comprobante_pago_url && (
+            <Button
+              component="a"
+              href={inscripcion.comprobante_pago_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              size="small"
+              endIcon={<OpenInNew />}
+              sx={{ textTransform: 'none', fontWeight: 600 }}
+            >
+              Abrir en pestaña
+            </Button>
+          )}
+        </DialogTitle>
+        <DialogContent sx={{ textAlign: 'center', p: 2 }}>
+          {inscripcion.comprobante_pago_url && (
+            <Box
+              component="img"
+              src={inscripcion.comprobante_pago_url}
+              alt="Comprobante de pago completo"
+              sx={{
+                maxWidth: '100%',
+                maxHeight: '72vh',
+                objectFit: 'contain',
+                borderRadius: '12px',
+              }}
+            />
+          )}
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button onClick={() => setComprobanteDialogOpen(false)} variant="outlined" sx={{ borderRadius: '10px', textTransform: 'none' }}>
+            Cerrar
           </Button>
         </DialogActions>
       </Dialog>

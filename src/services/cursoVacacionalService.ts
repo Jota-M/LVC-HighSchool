@@ -26,6 +26,7 @@ import {
   QRVacacionalData,
   CotizacionVacacional,
   CotizacionVacacionalRequest,
+  ConfigPagoVacacional,
 } from '@/types/cursoVacacionalTypes';
 
 // =============================================
@@ -259,6 +260,15 @@ export const cursosVacacionalesService = {
 // INSCRIPCIONES (SIP QR + EFECTIVO)
 // =============================================
 export const inscripcionesVacacionalesService = {
+  async obtenerConfigPago(): Promise<ConfigPagoVacacional> {
+    try {
+      const response = await api.get('/cursos-vacacionales/publico/config-pago');
+      return response.data.data;
+    } catch {
+      return { modo_pago: 'qr_estatico', qr_estatico_activo: true, sip_activo: false };
+    }
+  },
+
   async cotizarPublico(data: CotizacionVacacionalRequest): Promise<CotizacionVacacional> {
     const response = await api.post('/cursos-vacacionales/publico/cotizar', data);
     return response.data.data;
@@ -272,6 +282,33 @@ export const inscripcionesVacacionalesService = {
   async inscribirPublico(data: FormInscripcionPublica): Promise<InscripcionGrupalResponse> {
     if (!data.cursos || !Array.isArray(data.cursos) || data.cursos.length === 0) {
       throw new Error('Debe seleccionar al menos un curso');
+    }
+
+    if (data.metodo_pago === 'qr_estatico' || data.comprobante) {
+      const formData = new FormData();
+      formData.append('cursos', JSON.stringify(data.cursos));
+      formData.append('metodo_pago', 'qr_estatico');
+      formData.append('nombres', data.nombres);
+      formData.append('apellido_paterno', data.apellido_paterno);
+      if (data.apellido_materno) formData.append('apellido_materno', data.apellido_materno);
+      formData.append('fecha_nacimiento', data.fecha_nacimiento);
+      if (data.ci) formData.append('ci', data.ci);
+      if (data.genero) formData.append('genero', data.genero);
+      if (data.telefono) formData.append('telefono', data.telefono);
+      if (data.email) formData.append('email', data.email);
+      formData.append('nombre_tutor', data.nombre_tutor);
+      if (data.ci_tutor) formData.append('ci_tutor', data.ci_tutor);
+      formData.append('telefono_tutor', data.telefono_tutor);
+      if (data.parentesco_tutor) formData.append('parentesco_tutor', data.parentesco_tutor);
+      if (data.observaciones) formData.append('observaciones', data.observaciones);
+      if (data.observaciones_pago) formData.append('observaciones_pago', data.observaciones_pago);
+      if (data.numero_comprobante) formData.append('numero_comprobante', data.numero_comprobante);
+      if (data.comprobante) formData.append('comprobante', data.comprobante);
+
+      const response = await api.post('/cursos-vacacionales/publico/inscribir', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      return response.data.data;
     }
 
     const response = await api.post('/cursos-vacacionales/publico/inscribir', {

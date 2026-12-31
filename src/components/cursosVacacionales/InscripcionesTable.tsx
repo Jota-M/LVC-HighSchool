@@ -45,6 +45,7 @@ import {
   Sync as SyncIcon,
   QrCode2,
   Payments,
+  ReceiptLong,
   WhatsApp as WhatsAppIcon,
 } from '@mui/icons-material';
 import { InscripcionVacacional, EstadoInscripcionVacacional } from '@/types/cursoVacacionalTypes';
@@ -103,7 +104,7 @@ export const InscripcionesTable: React.FC<InscripcionesTableProps> = ({
   // Hooks
   const { periodos } = usePeriodosVacacionales({ activo: true });
   const { cursos } = useCursosVacacionales({ activo: true });
-  const { consultarSIP, isConsultandoSIP } = useInscripcionesVacacionales();
+  const { consultarSIP, verificarPago, isConsultandoSIP, isVerificandoPago } = useInscripcionesVacacionales();
   const {
     descargarPDF,
     previsualizarPDF,
@@ -489,8 +490,20 @@ export const InscripcionesTable: React.FC<InscripcionesTableProps> = ({
                           </Typography>
                           <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="wrap" sx={{ mt: 0.5 }}>
                             <Chip
-                              icon={inscripcion.metodo_pago === 'efectivo' ? <Payments sx={{ fontSize: 12 }} /> : <QrCode2 sx={{ fontSize: 12 }} />}
-                              label={inscripcion.metodo_pago === 'efectivo' ? 'Efectivo' : 'QR SIP'}
+                              icon={
+                                inscripcion.metodo_pago === 'efectivo'
+                                  ? <Payments sx={{ fontSize: 12 }} />
+                                  : inscripcion.metodo_pago === 'qr_estatico'
+                                    ? <ReceiptLong sx={{ fontSize: 12 }} />
+                                    : <QrCode2 sx={{ fontSize: 12 }} />
+                              }
+                              label={
+                                inscripcion.metodo_pago === 'efectivo'
+                                  ? 'Efectivo'
+                                  : inscripcion.metodo_pago === 'qr_estatico'
+                                    ? 'QR Estático'
+                                    : 'QR SIP'
+                              }
                               size="small"
                               variant="outlined"
                               sx={{ height: 20, fontSize: '0.68rem' }}
@@ -511,6 +524,27 @@ export const InscripcionesTable: React.FC<InscripcionesTableProps> = ({
                                   },
                                 }}
                               />
+                            ) : inscripcion.metodo_pago === 'qr_estatico' && inscripcion.estado === 'pendiente' ? (
+                              <Button
+                                color="success"
+                                variant="outlined"
+                                size="small"
+                                startIcon={<VerifiedUser sx={{ fontSize: 12 }} />}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  verificarPago(inscripcion.id);
+                                }}
+                                disabled={isVerificandoPago}
+                                sx={{
+                                  fontSize: '0.68rem',
+                                  textTransform: 'none',
+                                  minWidth: 'auto',
+                                  px: 1,
+                                  py: 0.15,
+                                }}
+                              >
+                                Verificar
+                              </Button>
                             ) : inscripcion.metodo_pago === 'qr' && inscripcion.estado === 'pendiente' && inscripcion.codigo_grupo ? (
                               <Button
                                 color="secondary"

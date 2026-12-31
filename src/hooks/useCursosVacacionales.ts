@@ -26,6 +26,7 @@ import {
   InscripcionVacacionalUpdate,
   EstadoQRVacacionalResponse,
   CotizacionVacacional,
+  ConfigPagoVacacional,
 } from '@/types/cursoVacacionalTypes';
 
 // =============================================
@@ -493,7 +494,9 @@ export const useInscripcionesVacacionales = (filters?: InscripcionVacacionalFilt
     },
     onSuccess: (data: InscripcionGrupalResponse) => {
       enqueueSnackbar(
-        `¡Cupo reservado! ${data.total_cursos} curso(s). Escanea el QR para completar el pago.`,
+        data.metodo_pago === 'qr_estatico'
+          ? `¡Inscripción registrada! ${data.total_cursos} curso(s). Tu comprobante está en revisión.`
+          : `¡Cupo reservado! ${data.total_cursos} curso(s). Escanea el QR para completar el pago.`,
         { variant: 'info', autoHideDuration: 5000 }
       );
     },
@@ -560,6 +563,8 @@ export const useInscripcionesVacacionales = (filters?: InscripcionVacacionalFilt
     mutationFn: (id: number) => cursoVacacionalService.inscripciones.verificarPago(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['inscripciones-vacacionales'] });
+      queryClient.invalidateQueries({ queryKey: ['inscripcion-vacacional'] });
+      queryClient.invalidateQueries({ queryKey: ['estadisticas-periodo'] });
       enqueueSnackbar('Pago verificado exitosamente', { variant: 'success' });
     },
     onError: (error: any) => {
@@ -636,6 +641,26 @@ export const useInscripcionesVacacionales = (filters?: InscripcionVacacionalFilt
     isEliminando: eliminarMutation.isPending,
     actualizar: actualizarMutation.mutate,
     isUpdating: actualizarMutation.isPending,
+  };
+};
+
+// =============================================
+// HOOK: Configuración de Modo de Pago Público
+// =============================================
+export const useConfigPagoVacacional = () => {
+  const { data, isLoading } = useQuery<ConfigPagoVacacional>({
+    queryKey: ['config-pago-vacacional'],
+    queryFn: () => cursoVacacionalService.inscripciones.obtenerConfigPago(),
+    staleTime: 1000 * 60 * 5,
+  });
+
+  return {
+    configPago: data || {
+      modo_pago: 'qr_estatico' as const,
+      qr_estatico_activo: true,
+      sip_activo: false,
+    },
+    isLoading,
   };
 };
 

@@ -188,9 +188,15 @@ export interface FormCursoVacacional extends CursoVacacionalCreate {
 // ============================================
 // INSCRIPCION VACACIONAL (CON PAQUETES + SIP QR)
 // ============================================
-export type MetodoPago = 'qr' | 'efectivo';
+export type MetodoPago = 'qr' | 'qr_estatico' | 'efectivo';
 
-export type EstadoQRVacacional = 'generado' | 'pagado' | 'expirado' | 'cancelado';
+export type EstadoQRVacacional = 'generado' | 'pendiente' | 'pagado' | 'expirado' | 'cancelado';
+
+export interface ConfigPagoVacacional {
+  modo_pago: 'qr' | 'qr_estatico';
+  qr_estatico_activo: boolean;
+  sip_activo: boolean;
+}
 
 export type EstadoInscripcionVacacional = 
   | 'pendiente' 
@@ -242,6 +248,7 @@ export interface InscripcionVacacional {
   transaccion_id?: string | null;
   banco_origen?: string | null;
   numero_referencia?: string | null;
+  comprobante_pago_url?: string | null;
   
   estado: EstadoInscripcionVacacional;
   observaciones: string | null;
@@ -288,6 +295,8 @@ export interface InscripcionVacacionalCreate {
   
   monto_pagado?: number;
   metodo_pago?: MetodoPago;
+  numero_comprobante?: string;
+  comprobante?: File;
   observaciones?: string;
   observaciones_pago?: string;
 }
@@ -394,6 +403,8 @@ export interface InscripcionGrupalResponse {
   cotizacion?: CotizacionVacacional;
   requiere_verificacion: boolean;
   qr?: QRVacacionalData | null;
+  comprobante_pago_url?: string | null;
+  numero_comprobante?: string | null;
 }
 
 export interface EstadoQRVacacionalResponse {

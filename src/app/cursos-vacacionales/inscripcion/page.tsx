@@ -58,6 +58,8 @@ import {
   WarningAmber,
   ShoppingCart,
   Bolt,
+  CloudUpload,
+  ReceiptLong,
 } from "@mui/icons-material";
 import { keyframes } from "@mui/system";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -71,6 +73,7 @@ import {
   useEstadoQRVacacional,
   useInscripcionPDF,
   useCotizacionVacacional,
+  useConfigPagoVacacional,
 } from "@/hooks/useCursosVacacionales";
 import { InscripcionGrupalResponse, QRVacacionalData } from "@/types/cursoVacacionalTypes";
 import {
@@ -278,6 +281,8 @@ function InscripcionContent() {
   const { inscribirPublicoAsync, regenerarQR, isInscribiendo, isRegenerandoQR } =
     useInscripcionesVacacionales();
   const { descargarPDFPublico, isDownloading } = useInscripcionPDF();
+  const { configPago } = useConfigPagoVacacional();
+  const esQrEstatico = configPago.modo_pago !== "qr";
 
   const [activeStep, setActiveStep] = useState(0);
   const [inscripcionCreada, setInscripcionCreada] =
@@ -290,7 +295,57 @@ function InscripcionContent() {
   const [searchQuery, setSearchQuery] = useState("");
   const [diasFiltro, setDiasFiltro] = useState<string>("todos");
   const [ciDebounced, setCiDebounced] = useState("");
+  const [numeroComprobante, setNumeroComprobante] = useState("");
+  const [comprobanteFile, setComprobanteFile] = useState<File | null>(null);
+  const [comprobantePreview, setComprobantePreview] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    return () => {
+      if (comprobantePreview) {
+        URL.revokeObjectURL(comprobantePreview);
+      }
+    };
+  }, [comprobantePreview]);
+
+  const handleComprobanteChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const validTypes = ["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp"];
+    if (!validTypes.includes(file.type)) {
+      enqueueSnackbar("El comprobante debe ser una imagen (JPG, PNG, WEBP o GIF)", {
+        variant: "warning",
+      });
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      enqueueSnackbar("La imagen del comprobante no debe superar los 5MB", {
+        variant: "warning",
+      });
+      e.target.value = "";
+      return;
+    }
+
+    if (comprobantePreview) {
+      URL.revokeObjectURL(comprobantePreview);
+    }
+    setComprobanteFile(file);
+    setComprobantePreview(URL.createObjectURL(file));
+    if (errors.comprobante) {
+      setErrors((prev) => ({ ...prev, comprobante: "" }));
+    }
+  };
+
+  const handleQuitarComprobante = () => {
+    if (comprobantePreview) {
+      URL.revokeObjectURL(comprobantePreview);
+    }
+    setComprobanteFile(null);
+    setComprobantePreview(null);
+  };
 
   const [formData, setFormData] = useState({
     nombres: "",
@@ -399,7 +454,7 @@ function InscripcionContent() {
 
   const { estadoQR, refetch: refetchEstadoQR } = useEstadoQRVacacional(
     inscripcionCreada?.codigo_grupo || null,
-    !!inscripcionCreada
+    !!inscripcionCreada && inscripcionCreada.metodo_pago !== "qr_estatico"
   );
 
   const pagadoConfirmado = estadoQR?.estado === "PAGADO";
@@ -501,6 +556,24 @@ function InscripcionContent() {
   const handleSubmit = async () => {
     if (!validateStep(0) || !validateStep(1)) return;
 
+    if (esQrEstatico) {
+      const paymentErrors: Record<string, string> = {};
+      if (!numeroComprobante.trim()) {
+        paymentErrors.numero_comprobante = "Ingresa el número de comprobante o referencia";
+      }
+      if (!comprobanteFile) {
+        paymentErrors.comprobante = "Adjunta la foto o captura de tu comprobante de pago";
+      }
+      if (Object.keys(paymentErrors).length > 0) {
+        setErrors((prev) => ({ ...prev, ...paymentErrors }));
+        enqueueSnackbar(
+          paymentErrors.numero_comprobante || paymentErrors.comprobante || "Completa los datos del comprobante",
+          { variant: "warning" }
+        );
+        return;
+      }
+    }
+
     try {
       const resp = await inscribirPublicoAsync({
         cursos: cursosSeleccionados,
@@ -516,7 +589,13 @@ function InscripcionContent() {
         ci_tutor: formData.ci_tutor || undefined,
         telefono_tutor: formData.telefono_tutor,
         parentesco_tutor: formData.parentesco_tutor || undefined,
-        metodo_pago: "qr",
+        metodo_pago: esQrEstatico ? "qr_estatico" : "qr",
+        ...(esQrEstatico
+          ? {
+              numero_comprobante: numeroComprobante.trim(),
+              comprobante: comprobanteFile || undefined,
+            }
+          : {}),
       });
 
       setInscripcionCreada(resp);
@@ -745,6 +824,146 @@ function InscripcionContent() {
               >
                 Ver Más Cursos
               </Button>
+            </Stack>
+          </Paper>
+        </Container>
+        <Footer />
+      </Box>
+    );
+  }
+
+  // Pantalla de Inscripción Registrada con Comprobante (QR Estático)
+  if (inscripcionCreada && inscripcionCreada.metodo_pago === "qr_estatico") {
+    const whatsappTexto = encodeURIComponent(
+      `Hola, acabo de inscribir a ${formData.nombres} ${formData.apellido_paterno} en Cursos Vacacionales. Código de grupo: ${inscripcionCreada.codigo_grupo}. N° de comprobante: ${inscripcionCreada.numero_comprobante || numeroComprobante}.`
+    );
+
+    return (
+      <Box
+        sx={{
+          minHeight: "100vh",
+          display: "flex",
+          flexDirection: "column",
+          background: pageBackground,
+        }}
+      >
+        <Navbar subtitle="Inscripción Registrada" />
+        <Container maxWidth="md" sx={{ flex: 1, pt: { xs: 16, md: 20 }, pb: 12 }}>
+          <Paper
+            elevation={0}
+            sx={{
+              ...paperStyle,
+              p: { xs: 3.5, md: 5.5 },
+              textAlign: "center",
+              border: "2px solid #0288d1",
+              animation: `${fadeIn} 0.5s ease-out`,
+            }}
+          >
+            <Stack spacing={2.5} alignItems="center">
+              <Chip
+                icon={<ReceiptLong />}
+                label="Comprobante recibido · En verificación"
+                sx={{
+                  bgcolor: alpha("#0288d1", 0.14),
+                  color: isDark ? "#38bdf8" : "#01579b",
+                  fontWeight: 800,
+                  px: 1,
+                }}
+              />
+
+              <CheckCircle sx={{ fontSize: 76, color: "#10b981" }} />
+
+              <Box>
+                <Typography
+                  variant="h4"
+                  sx={{
+                    fontFamily: "'Montserrat', sans-serif",
+                    fontWeight: 900,
+                    mb: 1,
+                    fontSize: { xs: "1.6rem", md: "2.1rem" },
+                  }}
+                >
+                  ¡Inscripción registrada!
+                </Typography>
+                <Typography variant="body1" color="text.secondary" sx={{ maxWidth: 540, mx: "auto" }}>
+                  Recibimos tu comprobante de pago. Nuestro equipo administrativo lo verificará a la brevedad y te enviará tu recibo oficial por WhatsApp.
+                </Typography>
+              </Box>
+
+              <Stack direction="row" spacing={1} justifyContent="center" flexWrap="wrap" useFlexGap>
+                <Chip
+                  label={`Código: ${inscripcionCreada.codigo_grupo}`}
+                  color="primary"
+                  sx={{ fontWeight: 700 }}
+                />
+                <Chip
+                  label={`Total: Bs. ${Number(inscripcionCreada.monto_pagado).toFixed(2)}`}
+                  variant="outlined"
+                  sx={{ fontWeight: 700 }}
+                />
+                {(inscripcionCreada.numero_comprobante || numeroComprobante) && (
+                  <Chip
+                    label={`N° Comprobante: ${inscripcionCreada.numero_comprobante || numeroComprobante}`}
+                    variant="outlined"
+                    color="success"
+                    sx={{ fontWeight: 700 }}
+                  />
+                )}
+              </Stack>
+
+              {inscripcionCreada.comprobante_pago_url && (
+                <Box
+                  component="a"
+                  href={inscripcionCreada.comprobante_pago_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  sx={{
+                    display: "inline-block",
+                    borderRadius: "14px",
+                    overflow: "hidden",
+                    border: `1.5px solid ${isDark ? "rgba(255,255,255,0.14)" : "rgba(1,87,155,0.18)"}`,
+                    maxWidth: 260,
+                    textDecoration: "none",
+                  }}
+                >
+                  <Box
+                    component="img"
+                    src={inscripcionCreada.comprobante_pago_url}
+                    alt="Comprobante enviado"
+                    sx={{ width: "100%", maxHeight: 200, objectFit: "contain", display: "block" }}
+                  />
+                </Box>
+              )}
+
+              <Alert severity="info" sx={{ width: "100%", borderRadius: "14px", textAlign: "left" }}>
+                Guarda tu código <strong>{inscripcionCreada.codigo_grupo}</strong> para cualquier consulta. Una vez verificado tu pago, recibirás confirmación al número <strong>{formData.telefono_tutor}</strong>.
+              </Alert>
+
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ pt: 1 }}>
+                <Button
+                  component="a"
+                  href={`https://wa.me/59169624189?text=${whatsappTexto}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  variant="contained"
+                  startIcon={<Phone />}
+                  sx={{
+                    ...buttonStyle,
+                    bgcolor: "#10b981",
+                    color: "#fff",
+                    "&:hover": { bgcolor: "#059669", transform: "translateY(-2px)" },
+                  }}
+                >
+                  Avisar por WhatsApp
+                </Button>
+                <Button
+                  variant="outlined"
+                  onClick={() => router.push("/cursos-vacacionales")}
+                  sx={buttonStyle}
+                >
+                  Volver a Cursos Vacacionales
+                </Button>
+              </Stack>
             </Stack>
           </Paper>
         </Container>
@@ -2564,68 +2783,327 @@ function InscripcionContent() {
                           </Grid>
                         </Grid>
 
-                        {/* Total a pagar */}
-                        <Box
-                          sx={{
-                            p: 2.8,
-                            borderRadius: "16px",
-                            border: `1.5px dashed ${isDark ? "#facc15" : "#01579b"}`,
-                            bgcolor: isDark
-                              ? "rgba(250, 204, 21, 0.05)"
-                              : "rgba(1, 87, 155, 0.04)",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            flexWrap: "wrap",
-                            gap: 2,
-                          }}
-                        >
-                          <Stack direction="row" alignItems="center" spacing={1.5}>
-                            <QrCode2 sx={{ color: priceColor, fontSize: 32 }} />
-                            <Box>
-                              <Typography variant="subtitle2" fontWeight={800}>
-                                Pago Automático con QR SIP (Banco BISA)
-                              </Typography>
-                              <Typography variant="caption" color="text.secondary">
-                                Confirmación inmediata desde cualquier banco en Bolivia
-                              </Typography>
-                            </Box>
-                          </Stack>
-                          <Box sx={{ textAlign: "right" }}>
-                            {cotizacion.ahorro > 0 && (
-                              <Typography
-                                variant="caption"
-                                sx={{
-                                  textDecoration: "line-through",
-                                  color: "text.secondary",
-                                  display: "block",
-                                }}
-                              >
-                                Precio regular: Bs. {cotizacion.precio_original.toFixed(2)}
-                              </Typography>
-                            )}
-                            <Typography
-                              variant="h4"
+                        {/* Sección de Pago: QR Estático + Comprobante o SIP Dinámico */}
+                        {esQrEstatico ? (
+                          <Paper
+                            elevation={0}
+                            sx={{
+                              p: { xs: 2.25, sm: 3 },
+                              borderRadius: "18px",
+                              border: `1.5px solid ${
+                                isDark ? "rgba(250, 204, 21, 0.35)" : "rgba(1, 87, 155, 0.2)"
+                              }`,
+                              bgcolor: isDark
+                                ? "rgba(250, 204, 21, 0.04)"
+                                : "rgba(240, 249, 255, 0.7)",
+                            }}
+                          >
+                            <Grid container spacing={3} alignItems="center">
+                              {/* Columna QR estático */}
+                              <Grid size={{ xs: 12, sm: 5 }}>
+                                <Stack spacing={1.5} alignItems="center" textAlign="center">
+                                  <Box
+                                    sx={{
+                                      p: 1.5,
+                                      bgcolor: "#ffffff",
+                                      borderRadius: "16px",
+                                      border: "3px solid #facc15",
+                                      boxShadow: "0 10px 26px rgba(1, 87, 155, 0.12)",
+                                      maxWidth: 230,
+                                      width: "100%",
+                                    }}
+                                  >
+                                    <Box
+                                      component="img"
+                                      src="/Qr.png"
+                                      alt="QR de pago La Voz de Cristo"
+                                      sx={{ width: "100%", height: "auto", display: "block", borderRadius: "8px" }}
+                                    />
+                                  </Box>
+
+                                  <Box>
+                                    {cotizacion.ahorro > 0 && (
+                                      <Typography
+                                        variant="caption"
+                                        sx={{
+                                          textDecoration: "line-through",
+                                          color: "text.secondary",
+                                          display: "block",
+                                        }}
+                                      >
+                                        Regular: Bs. {formatPrecio(cotizacion.precio_original)}
+                                      </Typography>
+                                    )}
+                                    <Typography
+                                      variant="h5"
+                                      sx={{
+                                        fontFamily: "'Montserrat', sans-serif",
+                                        fontWeight: 900,
+                                        color: priceColor,
+                                      }}
+                                    >
+                                      Bs. {formatPrecio(cotizacion.monto_final)}
+                                    </Typography>
+                                  </Box>
+
+                                  <Button
+                                    component="a"
+                                    href="/Qr.png"
+                                    download="QR-La-Voz-de-Cristo.png"
+                                    size="small"
+                                    variant="outlined"
+                                    startIcon={<Download />}
+                                    sx={{
+                                      fontFamily: "'Montserrat', sans-serif",
+                                      textTransform: "none",
+                                      fontWeight: 700,
+                                      borderRadius: "50px",
+                                      px: 2,
+                                    }}
+                                  >
+                                    Descargar QR
+                                  </Button>
+                                </Stack>
+                              </Grid>
+
+                              {/* Columna comprobante */}
+                              <Grid size={{ xs: 12, sm: 7 }}>
+                                <Stack spacing={2}>
+                                  <Box>
+                                    <Typography
+                                      variant="subtitle1"
+                                      sx={{ fontFamily: "'Montserrat', sans-serif", fontWeight: 800, mb: 0.4 }}
+                                    >
+                                      1. Escanea el QR y realiza el pago
+                                    </Typography>
+                                    <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.5, display: "block" }}>
+                                      Transfiere el monto exacto de <strong>Bs. {formatPrecio(cotizacion.monto_final)}</strong> desde la app de tu banco. Luego registra el número y sube la captura de tu comprobante.
+                                    </Typography>
+                                  </Box>
+
+                                  <TextField
+                                    label="N° de comprobante / referencia *"
+                                    placeholder="Ej: 001234567"
+                                    fullWidth
+                                    size="small"
+                                    value={numeroComprobante}
+                                    onChange={(e) => {
+                                      setNumeroComprobante(e.target.value);
+                                      if (errors.numero_comprobante) {
+                                        setErrors((prev) => ({ ...prev, numero_comprobante: "" }));
+                                      }
+                                    }}
+                                    error={!!errors.numero_comprobante}
+                                    helperText={errors.numero_comprobante || "Número de operación o transacción de tu banco"}
+                                    sx={{
+                                      ...textFieldStyle,
+                                      "& .MuiOutlinedInput-root": {
+                                        ...textFieldStyle["& .MuiOutlinedInput-root"],
+                                        bgcolor: isDark ? "rgba(15, 23, 42, 0.7)" : "#ffffff",
+                                      },
+                                    }}
+                                  />
+
+                                  <Box>
+                                    <Typography
+                                      variant="caption"
+                                      sx={{
+                                        fontWeight: 700,
+                                        display: "block",
+                                        mb: 0.8,
+                                        color: errors.comprobante ? "error.main" : "text.secondary",
+                                      }}
+                                    >
+                                      Foto o captura del comprobante * (máx. 5MB)
+                                    </Typography>
+
+                                    {comprobantePreview ? (
+                                      <Box
+                                        sx={{
+                                          p: 1.5,
+                                          borderRadius: "14px",
+                                          border: "1.5px solid #10b981",
+                                          bgcolor: isDark ? "rgba(16, 185, 129, 0.08)" : "#ecfdf5",
+                                          display: "flex",
+                                          alignItems: "center",
+                                          gap: 2,
+                                        }}
+                                      >
+                                        <Box
+                                          component="img"
+                                          src={comprobantePreview}
+                                          alt="Vista previa comprobante"
+                                          sx={{
+                                            width: 72,
+                                            height: 72,
+                                            borderRadius: "10px",
+                                            objectFit: "cover",
+                                            border: "1px solid rgba(0,0,0,0.1)",
+                                            flexShrink: 0,
+                                          }}
+                                        />
+                                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                                          <Typography variant="body2" fontWeight={700} noWrap>
+                                            {comprobanteFile?.name || "Comprobante cargado"}
+                                          </Typography>
+                                          <Typography variant="caption" color="success.main" fontWeight={700}>
+                                            Listo para enviar
+                                          </Typography>
+                                          <Stack direction="row" spacing={1} sx={{ mt: 0.6 }}>
+                                            <Button
+                                              component="label"
+                                              size="small"
+                                              sx={{ textTransform: "none", fontWeight: 700, p: 0, minWidth: "auto" }}
+                                            >
+                                              Cambiar
+                                              <input
+                                                hidden
+                                                type="file"
+                                                accept="image/*"
+                                                onChange={handleComprobanteChange}
+                                              />
+                                            </Button>
+                                            <Button
+                                              size="small"
+                                              color="error"
+                                              onClick={handleQuitarComprobante}
+                                              sx={{ textTransform: "none", fontWeight: 700, p: 0, minWidth: "auto" }}
+                                            >
+                                              Quitar
+                                            </Button>
+                                          </Stack>
+                                        </Box>
+                                      </Box>
+                                    ) : (
+                                      <Box
+                                        component="label"
+                                        sx={{
+                                          display: "flex",
+                                          flexDirection: "column",
+                                          alignItems: "center",
+                                          justifyContent: "center",
+                                          gap: 0.75,
+                                          py: 2.5,
+                                          px: 2,
+                                          borderRadius: "14px",
+                                          cursor: "pointer",
+                                          border: `2px dashed ${
+                                            errors.comprobante
+                                              ? "#ef4444"
+                                              : isDark
+                                                ? "rgba(56, 189, 248, 0.35)"
+                                                : "rgba(2, 136, 209, 0.35)"
+                                          }`,
+                                          bgcolor: isDark ? "rgba(15, 23, 42, 0.55)" : "#ffffff",
+                                          transition: "all 0.2s ease",
+                                          "&:hover": {
+                                            borderColor: isDark ? "#facc15" : "#01579b",
+                                            bgcolor: isDark
+                                              ? "rgba(250, 204, 21, 0.06)"
+                                              : "rgba(2, 136, 209, 0.04)",
+                                          },
+                                        }}
+                                      >
+                                        <CloudUpload
+                                          sx={{
+                                            fontSize: 32,
+                                            color: errors.comprobante
+                                              ? "#ef4444"
+                                              : isDark
+                                                ? "#38bdf8"
+                                                : "#0288d1",
+                                          }}
+                                        />
+                                        <Typography variant="body2" fontWeight={700}>
+                                          Haz clic para subir tu comprobante
+                                        </Typography>
+                                        <Typography variant="caption" color="text.secondary">
+                                          JPG, PNG o WEBP (máx. 5MB)
+                                        </Typography>
+                                        <input
+                                          hidden
+                                          type="file"
+                                          accept="image/*"
+                                          onChange={handleComprobanteChange}
+                                        />
+                                      </Box>
+                                    )}
+                                    {errors.comprobante && (
+                                      <Typography variant="caption" color="error" sx={{ display: "block", mt: 0.5 }}>
+                                        {errors.comprobante}
+                                      </Typography>
+                                    )}
+                                  </Box>
+                                </Stack>
+                              </Grid>
+                            </Grid>
+                          </Paper>
+                        ) : (
+                          <>
+                            {/* Total a pagar (SIP Dinámico) */}
+                            <Box
                               sx={{
-                                fontFamily: "'Montserrat', sans-serif",
-                                fontWeight: 900,
-                                color: priceColor,
+                                p: 2.8,
+                                borderRadius: "16px",
+                                border: `1.5px dashed ${isDark ? "#facc15" : "#01579b"}`,
+                                bgcolor: isDark
+                                  ? "rgba(250, 204, 21, 0.05)"
+                                  : "rgba(1, 87, 155, 0.04)",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                flexWrap: "wrap",
+                                gap: 2,
                               }}
                             >
-                              Bs. {cotizacion.monto_final.toFixed(2)}
-                            </Typography>
-                            {cotizacion.ahorro > 0 && (
-                              <Typography variant="caption" fontWeight={800} color="success.main">
-                                Ahorras Bs. {cotizacion.ahorro.toFixed(2)} ({cotizacion.porcentaje_ahorro}% OFF)
-                              </Typography>
-                            )}
-                          </Box>
-                        </Box>
+                              <Stack direction="row" alignItems="center" spacing={1.5}>
+                                <QrCode2 sx={{ color: priceColor, fontSize: 32 }} />
+                                <Box>
+                                  <Typography variant="subtitle2" fontWeight={800}>
+                                    Pago Automático con QR SIP (Banco BISA)
+                                  </Typography>
+                                  <Typography variant="caption" color="text.secondary">
+                                    Confirmación inmediata desde cualquier banco en Bolivia
+                                  </Typography>
+                                </Box>
+                              </Stack>
+                              <Box sx={{ textAlign: "right" }}>
+                                {cotizacion.ahorro > 0 && (
+                                  <Typography
+                                    variant="caption"
+                                    sx={{
+                                      textDecoration: "line-through",
+                                      color: "text.secondary",
+                                      display: "block",
+                                    }}
+                                  >
+                                    Precio regular: Bs. {cotizacion.precio_original.toFixed(2)}
+                                  </Typography>
+                                )}
+                                <Typography
+                                  variant="h4"
+                                  sx={{
+                                    fontFamily: "'Montserrat', sans-serif",
+                                    fontWeight: 900,
+                                    color: priceColor,
+                                  }}
+                                >
+                                  Bs. {cotizacion.monto_final.toFixed(2)}
+                                </Typography>
+                                {cotizacion.ahorro > 0 && (
+                                  <Typography variant="caption" fontWeight={800} color="success.main">
+                                    Ahorras Bs. {cotizacion.ahorro.toFixed(2)} ({cotizacion.porcentaje_ahorro}% OFF)
+                                  </Typography>
+                                )}
+                              </Box>
+                            </Box>
 
-                        <Alert severity="info" icon={<Info />} sx={{ borderRadius: "14px" }}>
-                          Al hacer clic en <strong>Generar QR de Pago</strong>, reservaremos tus
-                          cupos por <strong>30 minutos</strong>. No necesitas subir comprobantes.
-                        </Alert>
+                            <Alert severity="info" icon={<Info />} sx={{ borderRadius: "14px" }}>
+                              Al hacer clic en <strong>Generar QR de Pago</strong>, reservaremos tus
+                              cupos por <strong>30 minutos</strong>. No necesitas subir comprobantes.
+                            </Alert>
+                          </>
+                        )}
                       </Stack>
                     </Box>
                   )}
@@ -2702,7 +3180,13 @@ function InscripcionContent() {
                       },
                     }}
                   >
-                    {isInscribiendo ? "Generando QR..." : "Generar QR de Pago"}
+                    {isInscribiendo
+                      ? esQrEstatico
+                        ? "Enviando inscripción..."
+                        : "Generando QR..."
+                      : esQrEstatico
+                        ? "Confirmar y enviar comprobante"
+                        : "Generar QR de Pago"}
                   </Button>
                 )}
               </Box>
@@ -3138,7 +3622,13 @@ function InscripcionContent() {
                         },
                       }}
                     >
-                      {isInscribiendo ? "Generando QR..." : "Generar QR de Pago"}
+                      {isInscribiendo
+                      ? esQrEstatico
+                        ? "Enviando inscripción..."
+                        : "Generando QR..."
+                      : esQrEstatico
+                        ? "Confirmar y enviar comprobante"
+                        : "Generar QR de Pago"}
                     </Button>
                   )}
                 </Box>
@@ -3186,20 +3676,22 @@ function InscripcionContent() {
                         mb: 0.3,
                       }}
                     >
-                      PAGO 100% EN LÍNEA · BANCO BISA
+                      {esQrEstatico ? "PAGO CON QR + COMPROBANTE" : "PAGO 100% EN LÍNEA · BANCO BISA"}
                     </Typography>
                     <Typography
                       variant="subtitle2"
                       sx={{ fontFamily: "'Montserrat', sans-serif", fontWeight: 800, mb: 0.4 }}
                     >
-                      Pago automático con QR al finalizar
+                      {esQrEstatico ? "Paga por QR en el último paso" : "Pago automático con QR al finalizar"}
                     </Typography>
                     <Typography
                       variant="caption"
                       color="text.secondary"
                       sx={{ lineHeight: 1.5, display: "block" }}
                     >
-                      Sin subir comprobantes: al confirmar generamos tu QR SIP válido por 30 minutos con validación automática.
+                      {esQrEstatico
+                        ? "En el último paso verás el QR para pagar desde tu banco y subir la captura de tu comprobante para validación."
+                        : "Sin subir comprobantes: al confirmar generamos tu QR SIP válido por 30 minutos con validación automática."}
                     </Typography>
                   </Box>
                 </Stack>
@@ -3426,7 +3918,11 @@ function InscripcionContent() {
                 color: "#ffffff",
               }}
             >
-              {isInscribiendo ? "Generando..." : "Generar QR"}
+              {isInscribiendo
+                ? "Enviando..."
+                : esQrEstatico
+                  ? "Confirmar"
+                  : "Generar QR"}
             </Button>
           )}
         </Box>
