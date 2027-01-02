@@ -3,21 +3,32 @@
 import React, { useState, useEffect } from 'react';
 import {
   Dialog,
-  DialogTitle,
   DialogContent,
-  DialogActions,
   Button,
   TextField,
   Grid,
   MenuItem,
   FormControlLabel,
   Switch,
-  useTheme,
-  Typography,
-  Divider,
+  Box,
+  CircularProgress,
 } from '@mui/material';
+import {
+  CalendarMonth as CalendarIcon,
+  EventNote as EventNoteIcon,
+  SettingsOutlined as SettingsIcon,
+  InfoOutlined as InfoIcon,
+  Save as SaveIcon,
+  Add as AddIcon,
+} from '@mui/icons-material';
 import { usePeriodosVacacionales } from '@/hooks/useCursosVacacionales';
 import { PeriodoVacacional, PeriodoVacacionalCreate } from '@/types/cursoVacacionalTypes';
+import {
+  useVacacionalModalTheme,
+  VacacionalModalHeader,
+  VacacionalModalFooter,
+  ModalSectionLabel,
+} from './VacacionalModalShell';
 
 interface PeriodoFormModalProps {
   open: boolean;
@@ -40,8 +51,15 @@ export const PeriodoFormModal: React.FC<PeriodoFormModalProps> = ({
   onClose,
   periodo,
 }) => {
-  const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
+  const {
+    brand,
+    bgField,
+    borderField,
+    paperSx,
+    fieldSx,
+    primaryBtnSx,
+    cancelBtnSx,
+  } = useVacacionalModalTheme();
   const { crear, actualizar, isCreating, isUpdating } = usePeriodosVacacionales();
 
   // Estados del formulario
@@ -172,36 +190,44 @@ export const PeriodoFormModal: React.FC<PeriodoFormModalProps> = ({
     }
   };
 
+  const isLoading = isCreating || isUpdating;
+
   return (
     <Dialog
       open={open}
       onClose={handleClose}
       maxWidth="md"
       fullWidth
-      PaperProps={{
-        sx: {
-          borderRadius: '20px',
-          backgroundColor: isDark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.98)',
-          backdropFilter: 'blur(20px)',
-        },
-      }}
+      PaperProps={{ sx: paperSx }}
     >
-      <DialogTitle sx={{ fontWeight: 700, fontSize: '1.5rem' }}>
-        {periodo ? 'Editar Periodo Vacacional' : 'Nuevo Periodo Vacacional'}
-      </DialogTitle>
-      
-      <form onSubmit={handleSubmit}>
-        <DialogContent>
-          <Grid container spacing={3}>
+      <VacacionalModalHeader
+        eyebrow="Cursos vacacionales · Gestión de periodos"
+        title={periodo ? 'Editar periodo vacacional' : 'Nuevo periodo vacacional'}
+        subtitle="Establece las fechas del periodo, ventana de inscripciones y visibilidad."
+        icon={<CalendarIcon />}
+        onClose={handleClose}
+        disabled={isLoading}
+      />
+
+      <Box
+        component="form"
+        onSubmit={handleSubmit}
+        sx={{
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+          flex: 1,
+          minHeight: 0,
+        }}
+      >
+        <DialogContent sx={{ px: 3, py: 3 }}>
+          <Grid container spacing={2}>
             {/* Información Básica */}
-            <Grid size={{xs:12}}>
-              <Typography variant="subtitle2" sx={{ mb: 2, fontWeight: 600, color: isDark ? '#facc15' : '#0288d1' }}>
-                Información Básica
-              </Typography>
-              <Divider sx={{ mb: 2 }} />
+            <Grid size={{ xs: 12 }}>
+              <ModalSectionLabel label="Información básica" icon={<InfoIcon />} />
             </Grid>
 
-            <Grid size={{xs:12, md:8}}>
+            <Grid size={{ xs: 12, md: 8 }}>
               <TextField
                 label="Nombre del Periodo"
                 fullWidth
@@ -210,30 +236,22 @@ export const PeriodoFormModal: React.FC<PeriodoFormModalProps> = ({
                 error={!!errors.nombre}
                 helperText={errors.nombre}
                 placeholder="Ej: Vacaciones de Verano 2025"
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                  },
-                }}
+                sx={fieldSx}
               />
             </Grid>
 
-            <Grid size={{xs:12, md:4}}>
+            <Grid size={{ xs: 12, md: 4 }}>
               <TextField
                 label="Código (Opcional)"
                 fullWidth
                 value={codigo}
                 onChange={(e) => setCodigo(e.target.value)}
                 placeholder="Ej: VER-2025"
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                  },
-                }}
+                sx={fieldSx}
               />
             </Grid>
 
-            <Grid size={{xs:12, md:6}}>
+            <Grid size={{ xs: 12, md: 6 }}>
               <TextField
                 select
                 label="Tipo de Periodo"
@@ -242,18 +260,14 @@ export const PeriodoFormModal: React.FC<PeriodoFormModalProps> = ({
                 onChange={(e) => setTipo(e.target.value as 'verano' | 'invierno')}
                 error={!!errors.tipo}
                 helperText={errors.tipo}
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                  },
-                }}
+                sx={fieldSx}
               >
                 <MenuItem value="verano">Verano</MenuItem>
                 <MenuItem value="invierno">Invierno</MenuItem>
               </TextField>
             </Grid>
 
-            <Grid size={{xs:12, md:6}}>
+            <Grid size={{ xs: 12, md: 6 }}>
               <TextField
                 type="number"
                 label="Año"
@@ -263,23 +277,16 @@ export const PeriodoFormModal: React.FC<PeriodoFormModalProps> = ({
                 error={!!errors.anio}
                 helperText={errors.anio}
                 inputProps={{ min: 2020, max: 2100 }}
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                  },
-                }}
+                sx={fieldSx}
               />
             </Grid>
 
             {/* Fechas del Periodo */}
-            <Grid size={{xs:12}}>
-              <Typography variant="subtitle2" sx={{ mb: 2, mt: 2, fontWeight: 600, color: isDark ? '#facc15' : '#0288d1' }}>
-                Fechas del Periodo
-              </Typography>
-              <Divider sx={{ mb: 2 }} />
+            <Grid size={{ xs: 12 }}>
+              <ModalSectionLabel label="Fechas del periodo" icon={<CalendarIcon />} mt={1.5} />
             </Grid>
 
-            <Grid size={{xs:12, md:6}}>
+            <Grid size={{ xs: 12, md: 6 }}>
               <TextField
                 type="date"
                 label="Fecha de Inicio del Curso"
@@ -289,15 +296,11 @@ export const PeriodoFormModal: React.FC<PeriodoFormModalProps> = ({
                 error={!!errors.fecha_inicio}
                 helperText={errors.fecha_inicio}
                 InputLabelProps={{ shrink: true }}
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                  },
-                }}
+                sx={fieldSx}
               />
             </Grid>
 
-            <Grid size={{xs:12, md:6}}>
+            <Grid size={{ xs: 12, md: 6 }}>
               <TextField
                 type="date"
                 label="Fecha de Fin del Curso"
@@ -307,23 +310,16 @@ export const PeriodoFormModal: React.FC<PeriodoFormModalProps> = ({
                 error={!!errors.fecha_fin}
                 helperText={errors.fecha_fin}
                 InputLabelProps={{ shrink: true }}
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                  },
-                }}
+                sx={fieldSx}
               />
             </Grid>
 
             {/* Fechas de Inscripción */}
-            <Grid size={{xs:12}}>
-              <Typography variant="subtitle2" sx={{ mb: 2, mt: 2, fontWeight: 600, color: isDark ? '#facc15' : '#0288d1' }}>
-                Periodo de Inscripciones
-              </Typography>
-              <Divider sx={{ mb: 2 }} />
+            <Grid size={{ xs: 12 }}>
+              <ModalSectionLabel label="Periodo de inscripciones" icon={<EventNoteIcon />} mt={1.5} />
             </Grid>
 
-            <Grid size={{xs:12, md:6}}>
+            <Grid size={{ xs: 12, md: 6 }}>
               <TextField
                 type="date"
                 label="Inicio de Inscripciones"
@@ -333,15 +329,11 @@ export const PeriodoFormModal: React.FC<PeriodoFormModalProps> = ({
                 error={!!errors.fecha_inicio_inscripciones}
                 helperText={errors.fecha_inicio_inscripciones}
                 InputLabelProps={{ shrink: true }}
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                  },
-                }}
+                sx={fieldSx}
               />
             </Grid>
 
-            <Grid size={{xs:12, md:6}}>
+            <Grid size={{ xs: 12, md: 6 }}>
               <TextField
                 type="date"
                 label="Fin de Inscripciones"
@@ -351,16 +343,12 @@ export const PeriodoFormModal: React.FC<PeriodoFormModalProps> = ({
                 error={!!errors.fecha_fin_inscripciones}
                 helperText={errors.fecha_fin_inscripciones}
                 InputLabelProps={{ shrink: true }}
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                  },
-                }}
+                sx={fieldSx}
               />
             </Grid>
 
             {/* Descripción */}
-            <Grid size={{xs:12}}>
+            <Grid size={{ xs: 12 }}>
               <TextField
                 label="Descripción (Opcional)"
                 fullWidth
@@ -369,87 +357,104 @@ export const PeriodoFormModal: React.FC<PeriodoFormModalProps> = ({
                 value={descripcion}
                 onChange={(e) => setDescripcion(e.target.value)}
                 placeholder="Descripción del periodo vacacional..."
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                  },
-                }}
+                sx={fieldSx}
               />
             </Grid>
 
             {/* Estados */}
-            <Grid size={{xs:12}}>
-              <Typography variant="subtitle2" sx={{ mb: 2, mt: 2, fontWeight: 600, color: isDark ? '#facc15' : '#0288d1' }}>
-                Configuración
-              </Typography>
-              <Divider sx={{ mb: 2 }} />
+            <Grid size={{ xs: 12 }}>
+              <ModalSectionLabel label="Configuración" icon={<SettingsIcon />} mt={1.5} />
             </Grid>
 
-            <Grid size={{xs:12, md:6}}>
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={activo}
-                    onChange={(e) => setActivo(e.target.checked)}
-                    color="primary"
-                  />
-                }
-                label="Periodo Activo"
-              />
+            <Grid size={{ xs: 12, md: 6 }}>
+              <Box
+                sx={{
+                  px: 2,
+                  py: 1.25,
+                  borderRadius: '12px',
+                  bgcolor: bgField,
+                  border: `1px solid ${borderField}`,
+                }}
+              >
+                <FormControlLabel
+                  sx={{ m: 0, width: '100%' }}
+                  control={
+                    <Switch
+                      checked={activo}
+                      onChange={(e) => setActivo(e.target.checked)}
+                      sx={{
+                        '& .MuiSwitch-switchBase.Mui-checked': { color: brand },
+                        '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
+                          backgroundColor: brand,
+                        },
+                      }}
+                    />
+                  }
+                  label="Periodo activo"
+                />
+              </Box>
             </Grid>
 
-            <Grid size={{xs:12, md:6}}>
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={permiteInscripciones}
-                    onChange={(e) => setPermiteInscripciones(e.target.checked)}
-                    color="primary"
-                  />
-                }
-                label="Permite Inscripciones"
-              />
+            <Grid size={{ xs: 12, md: 6 }}>
+              <Box
+                sx={{
+                  px: 2,
+                  py: 1.25,
+                  borderRadius: '12px',
+                  bgcolor: bgField,
+                  border: `1px solid ${borderField}`,
+                }}
+              >
+                <FormControlLabel
+                  sx={{ m: 0, width: '100%' }}
+                  control={
+                    <Switch
+                      checked={permiteInscripciones}
+                      onChange={(e) => setPermiteInscripciones(e.target.checked)}
+                      sx={{
+                        '& .MuiSwitch-switchBase.Mui-checked': { color: brand },
+                        '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
+                          backgroundColor: brand,
+                        },
+                      }}
+                    />
+                  }
+                  label="Permite inscripciones"
+                />
+              </Box>
             </Grid>
           </Grid>
         </DialogContent>
 
-        <DialogActions sx={{ p: 3, gap: 2 }}>
-          <Button
-            onClick={handleClose}
-            variant="outlined"
-            disabled={isCreating || isUpdating}
-            sx={{
-              borderRadius: '12px',
-              textTransform: 'none',
-              fontWeight: 600,
-            }}
-          >
+        <VacacionalModalFooter>
+          <Button onClick={handleClose} disabled={isLoading} sx={cancelBtnSx}>
             Cancelar
           </Button>
           <Button
             type="submit"
             variant="contained"
-            disabled={isCreating || isUpdating}
-            sx={{
-              borderRadius: '12px',
-              textTransform: 'none',
-              fontWeight: 600,
-              background: isDark
-                ? 'linear-gradient(135deg, #facc15 0%, #f59e0b 100%)'
-                : 'linear-gradient(135deg, #0288d1 0%, #01579b 100%)',
-              color: isDark ? '#000' : '#fff',
-            }}
+            disabled={isLoading}
+            startIcon={
+              isLoading ? (
+                <CircularProgress size={16} color="inherit" />
+              ) : periodo ? (
+                <SaveIcon sx={{ fontSize: 18 }} />
+              ) : (
+                <AddIcon sx={{ fontSize: 18 }} />
+              )
+            }
+            sx={primaryBtnSx}
           >
-            {isCreating || isUpdating
+            {isLoading
               ? periodo
                 ? 'Actualizando...'
                 : 'Creando...'
               : periodo
-              ? 'Actualizar'
-              : 'Crear'}
+              ? 'Actualizar periodo'
+              : 'Crear periodo'}
           </Button>
-        </DialogActions>
-      </form>
+        </VacacionalModalFooter>
+      </Box>
     </Dialog>
   );
 };

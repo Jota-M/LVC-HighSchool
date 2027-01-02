@@ -3,31 +3,40 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Dialog,
-  DialogTitle,
   DialogContent,
-  DialogActions,
   Button,
   TextField,
   Grid,
   MenuItem,
   FormControlLabel,
   Switch,
-  useTheme,
   Typography,
-  Divider,
   Chip,
   Box,
   IconButton,
-  Avatar,
+  InputAdornment,
+  CircularProgress,
   alpha,
 } from '@mui/material';
 import {
   CloudUpload,
   Delete,
+  School as SchoolIcon,
+  CalendarMonth as CalendarIcon,
+  AttachMoney as MoneyIcon,
   Image as ImageIcon,
+  InfoOutlined as InfoIcon,
+  Save as SaveIcon,
+  Add as AddIcon,
 } from '@mui/icons-material';
 import { useCursosVacacionales, usePeriodosVacacionales } from '@/hooks/useCursosVacacionales';
 import { CursoVacacional, FormCursoVacacional } from '@/types/cursoVacacionalTypes';
+import {
+  useVacacionalModalTheme,
+  VacacionalModalHeader,
+  VacacionalModalFooter,
+  ModalSectionLabel,
+} from './VacacionalModalShell';
 
 interface CursoFormModalProps {
   open: boolean;
@@ -60,8 +69,16 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
   onClose,
   curso,
 }) => {
-  const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
+  const {
+    isDark,
+    brand,
+    bgField,
+    borderField,
+    paperSx,
+    fieldSx,
+    primaryBtnSx,
+    cancelBtnSx,
+  } = useVacacionalModalTheme();
   const { crear, actualizar, isCreating, isUpdating } = useCursosVacacionales();
   const { periodos } = usePeriodosVacacionales({ activo: true });
   
@@ -261,33 +278,41 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
     });
   };
 
+  const isLoading = isCreating || isUpdating;
+
   return (
     <Dialog
       open={open}
       onClose={handleClose}
       maxWidth="md"
       fullWidth
-      PaperProps={{
-        sx: {
-          borderRadius: '20px',
-          backgroundColor: isDark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.98)',
-          backdropFilter: 'blur(20px)',
-        },
-      }}
+      PaperProps={{ sx: paperSx }}
     >
-      <DialogTitle sx={{ fontWeight: 700, fontSize: '1.5rem' }}>
-        {curso ? 'Editar Curso Vacacional' : 'Nuevo Curso Vacacional'}
-      </DialogTitle>
-      
-      <form onSubmit={handleSubmit}>
-        <DialogContent>
-          <Grid container spacing={3}>
+      <VacacionalModalHeader
+        eyebrow={curso ? 'Cursos vacacionales · Editar curso' : 'Cursos vacacionales · Nuevo curso'}
+        title={curso ? 'Editar curso vacacional' : 'Nuevo curso vacacional'}
+        subtitle="Configura los datos generales, imagen, fechas, horarios y tarifa del taller."
+        icon={<SchoolIcon />}
+        onClose={handleClose}
+        disabled={isLoading}
+      />
+
+      <Box
+        component="form"
+        onSubmit={handleSubmit}
+        sx={{
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+          flex: 1,
+          minHeight: 0,
+        }}
+      >
+        <DialogContent sx={{ px: 3, py: 3 }}>
+          <Grid container spacing={2}>
             {/* Información Básica */}
             <Grid size={{ xs: 12 }}>
-              <Typography variant="subtitle2" sx={{ mb: 2, fontWeight: 600, color: isDark ? '#facc15' : '#0288d1' }}>
-                Información Básica
-              </Typography>
-              <Divider sx={{ mb: 2 }} />
+              <ModalSectionLabel label="Información básica" icon={<SchoolIcon />} />
             </Grid>
 
             <Grid size={{ xs: 12 }}>
@@ -300,11 +325,7 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
                 error={!!errors.periodo_vacacional_id}
                 helperText={errors.periodo_vacacional_id}
                 disabled={!!curso}
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                  },
-                }}
+                sx={fieldSx}
               >
                 <MenuItem value="">Seleccionar periodo</MenuItem>
                 {periodos.map((periodo) => (
@@ -324,11 +345,7 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
                 error={!!errors.nombre}
                 helperText={errors.nombre}
                 placeholder="Ej: Matemáticas Avanzadas"
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                  },
-                }}
+                sx={fieldSx}
               />
             </Grid>
 
@@ -339,11 +356,7 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
                 value={codigo}
                 onChange={(e) => setCodigo(e.target.value)}
                 placeholder="Ej: MAT-ADV-01"
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                  },
-                }}
+                sx={fieldSx}
               />
             </Grid>
 
@@ -356,34 +369,39 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
                 value={descripcion}
                 onChange={(e) => setDescripcion(e.target.value)}
                 placeholder="Descripción del curso..."
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                  },
-                }}
+                sx={fieldSx}
               />
             </Grid>
 
-            {/* ⬇️ SECCIÓN DE FOTO */}
+            {/* Sección de Foto */}
             <Grid size={{ xs: 12 }}>
-              <Typography variant="subtitle2" sx={{ mb: 2, mt: 2, fontWeight: 600, color: isDark ? '#facc15' : '#0288d1' }}>
-                Foto del Curso (Opcional)
-              </Typography>
-              <Divider sx={{ mb: 2 }} />
+              <ModalSectionLabel label="Foto del curso (opcional)" icon={<ImageIcon />} mt={1.5} />
             </Grid>
 
             <Grid size={{ xs: 12 }}>
-              <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
+              <Box
+                sx={{
+                  p: 2,
+                  borderRadius: '14px',
+                  bgcolor: bgField,
+                  border: `1px solid ${borderField}`,
+                  display: 'flex',
+                  gap: 2,
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                }}
+              >
                 {/* Preview de foto actual (al editar) */}
                 {curso && fotoActualUrl && !fotoPreview && (
                   <Box
                     sx={{
                       position: 'relative',
-                      width: 120,
-                      height: 120,
+                      width: 104,
+                      height: 104,
                       borderRadius: '12px',
                       overflow: 'hidden',
-                      border: `2px solid ${alpha(isDark ? '#facc15' : '#0288d1', 0.3)}`,
+                      flexShrink: 0,
+                      border: `1.5px solid ${alpha(brand, 0.35)}`,
                     }}
                   >
                     <img
@@ -402,13 +420,15 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
                         bottom: 0,
                         left: 0,
                         right: 0,
-                        bgcolor: 'rgba(0,0,0,0.7)',
+                        bgcolor: 'rgba(0,0,0,0.68)',
                         color: '#fff',
-                        p: 0.5,
+                        py: 0.25,
+                        fontSize: '0.65rem',
+                        fontWeight: 600,
                         textAlign: 'center',
                       }}
                     >
-                      Foto actual
+                      Actual
                     </Typography>
                   </Box>
                 )}
@@ -418,11 +438,12 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
                   <Box
                     sx={{
                       position: 'relative',
-                      width: 120,
-                      height: 120,
+                      width: 104,
+                      height: 104,
                       borderRadius: '12px',
                       overflow: 'hidden',
-                      border: `2px solid ${isDark ? '#facc15' : '#0288d1'}`,
+                      flexShrink: 0,
+                      border: `1.5px solid ${brand}`,
                     }}
                   >
                     <img
@@ -441,14 +462,14 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
                         position: 'absolute',
                         top: 4,
                         right: 4,
-                        bgcolor: 'rgba(239, 68, 68, 0.9)',
+                        bgcolor: 'rgba(239, 68, 68, 0.92)',
                         color: '#fff',
                         '&:hover': {
-                          bgcolor: 'rgba(239, 68, 68, 1)',
+                          bgcolor: '#dc2626',
                         },
                       }}
                     >
-                      <Delete fontSize="small" />
+                      <Delete sx={{ fontSize: 16 }} />
                     </IconButton>
                   </Box>
                 )}
@@ -472,25 +493,30 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
                       sx={{
                         borderRadius: '12px',
                         textTransform: 'none',
-                        fontWeight: 600,
-                        py: 1.5,
-                        borderColor: isDark ? '#facc15' : '#0288d1',
-                        color: isDark ? '#facc15' : '#0288d1',
+                        fontWeight: 700,
+                        py: 1.4,
+                        borderStyle: 'dashed',
+                        borderWidth: '1.5px',
+                        borderColor: alpha(brand, 0.45),
+                        color: brand,
+                        bgcolor: alpha(brand, 0.04),
                         '&:hover': {
-                          borderColor: isDark ? '#f59e0b' : '#01579b',
-                          bgcolor: isDark ? alpha('#facc15', 0.1) : alpha('#0288d1', 0.1),
+                          borderStyle: 'dashed',
+                          borderWidth: '1.5px',
+                          borderColor: brand,
+                          bgcolor: alpha(brand, 0.1),
                         },
                       }}
                     >
-                      {fotoPreview ? 'Cambiar Foto' : curso && fotoActualUrl ? 'Cambiar Foto' : 'Subir Foto'}
+                      {fotoPreview || (curso && fotoActualUrl) ? 'Cambiar foto' : 'Subir foto del curso'}
                     </Button>
                   </label>
                   {errors.foto && (
-                    <Typography variant="caption" color="error" sx={{ mt: 0.5, display: 'block' }}>
+                    <Typography variant="caption" color="error" sx={{ mt: 0.75, display: 'block' }}>
                       {errors.foto}
                     </Typography>
                   )}
-                  <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ mt: 0.75, display: 'block' }}>
                     Máximo 5MB. Formatos: JPG, PNG, GIF, WEBP
                   </Typography>
                 </Box>
@@ -499,10 +525,7 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
 
             {/* Fechas y Horarios */}
             <Grid size={{ xs: 12 }}>
-              <Typography variant="subtitle2" sx={{ mb: 2, mt: 2, fontWeight: 600, color: isDark ? '#facc15' : '#0288d1' }}>
-                Fechas y Horarios
-              </Typography>
-              <Divider sx={{ mb: 2 }} />
+              <ModalSectionLabel label="Fechas y horarios" icon={<CalendarIcon />} mt={1.5} />
             </Grid>
 
             <Grid size={{ xs: 12, md: 6 }}>
@@ -515,11 +538,7 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
                 error={!!errors.fecha_inicio}
                 helperText={errors.fecha_inicio}
                 InputLabelProps={{ shrink: true }}
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                  },
-                }}
+                sx={fieldSx}
               />
             </Grid>
 
@@ -533,35 +552,39 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
                 error={!!errors.fecha_fin}
                 helperText={errors.fecha_fin}
                 InputLabelProps={{ shrink: true }}
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                  },
-                }}
+                sx={fieldSx}
               />
             </Grid>
 
             <Grid size={{ xs: 12 }}>
-              <Typography variant="body2" sx={{ mb: 1, fontWeight: 600 }}>
-                Días de la Semana (Opcional)
+              <Typography variant="caption" sx={{ mb: 1, display: 'block', fontWeight: 700, color: 'text.secondary' }}>
+                Días de la semana (opcional)
               </Typography>
-              <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                {diasSemanaOpciones.map((dia) => (
-                  <Chip
-                    key={dia}
-                    label={dia}
-                    onClick={() => handleDiaToggle(dia)}
-                    color={diasSemana.includes(dia) ? 'primary' : 'default'}
-                    variant={diasSemana.includes(dia) ? 'filled' : 'outlined'}
-                    sx={{
-                      cursor: 'pointer',
-                      '&:hover': {
-                        transform: 'translateY(-2px)',
-                      },
-                      transition: 'all 0.2s',
-                    }}
-                  />
-                ))}
+              <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap' }}>
+                {diasSemanaOpciones.map((dia) => {
+                  const selected = diasSemana.includes(dia);
+                  return (
+                    <Chip
+                      key={dia}
+                      label={dia}
+                      onClick={() => handleDiaToggle(dia)}
+                      sx={{
+                        cursor: 'pointer',
+                        borderRadius: '10px',
+                        fontWeight: selected ? 700 : 500,
+                        bgcolor: selected ? alpha(brand, 0.16) : bgField,
+                        color: selected ? brand : 'text.secondary',
+                        border: `1px solid ${selected ? alpha(brand, 0.4) : borderField}`,
+                        transition: 'all 0.15s',
+                        '&:hover': {
+                          bgcolor: selected ? alpha(brand, 0.24) : alpha(brand, 0.08),
+                          borderColor: alpha(brand, 0.5),
+                          color: brand,
+                        },
+                      }}
+                    />
+                  );
+                })}
               </Box>
             </Grid>
 
@@ -573,11 +596,7 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
                 value={horaInicio}
                 onChange={(e) => setHoraInicio(e.target.value)}
                 InputLabelProps={{ shrink: true }}
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                  },
-                }}
+                sx={fieldSx}
               />
             </Grid>
 
@@ -589,20 +608,13 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
                 value={horaFin}
                 onChange={(e) => setHoraFin(e.target.value)}
                 InputLabelProps={{ shrink: true }}
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                  },
-                }}
+                sx={fieldSx}
               />
             </Grid>
 
             {/* Cupos y Costos */}
             <Grid size={{ xs: 12 }}>
-              <Typography variant="subtitle2" sx={{ mb: 2, mt: 2, fontWeight: 600, color: isDark ? '#facc15' : '#0288d1' }}>
-                Cupos y Costos
-              </Typography>
-              <Divider sx={{ mb: 2 }} />
+              <ModalSectionLabel label="Cupos y costos" icon={<MoneyIcon />} mt={1.5} />
             </Grid>
 
             <Grid size={{ xs: 12, md: 6 }}>
@@ -615,11 +627,7 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
                 error={!!errors.cupos_totales}
                 helperText={errors.cupos_totales}
                 inputProps={{ min: 1 }}
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                  },
-                }}
+                sx={fieldSx}
               />
             </Grid>
 
@@ -633,20 +641,16 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
                 error={!!errors.costo}
                 helperText={errors.costo}
                 inputProps={{ min: 0, step: 0.01 }}
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                  },
+                InputProps={{
+                  startAdornment: <InputAdornment position="start">Bs.</InputAdornment>,
                 }}
+                sx={fieldSx}
               />
             </Grid>
 
             {/* Información Adicional */}
             <Grid size={{ xs: 12 }}>
-              <Typography variant="subtitle2" sx={{ mb: 2, mt: 2, fontWeight: 600, color: isDark ? '#facc15' : '#0288d1' }}>
-                Información Adicional
-              </Typography>
-              <Divider sx={{ mb: 2 }} />
+              <ModalSectionLabel label="Información adicional" icon={<InfoIcon />} mt={1.5} />
             </Grid>
 
             <Grid size={{ xs: 12 }}>
@@ -656,11 +660,7 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
                 value={aula}
                 onChange={(e) => setAula(e.target.value)}
                 placeholder="Ej: Aula 101"
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                  },
-                }}
+                sx={fieldSx}
               />
             </Grid>
 
@@ -673,67 +673,75 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
                 value={requisitos}
                 onChange={(e) => setRequisitos(e.target.value)}
                 placeholder="Requisitos previos para el curso..."
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                  },
-                }}
+                sx={fieldSx}
               />
             </Grid>
 
             {/* Estado */}
             <Grid size={{ xs: 12 }}>
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={activo}
-                    onChange={(e) => setActivo(e.target.checked)}
-                    color="primary"
-                  />
-                }
-                label="Curso Activo"
-              />
+              <Box
+                sx={{
+                  px: 2,
+                  py: 1.25,
+                  borderRadius: '12px',
+                  bgcolor: bgField,
+                  border: `1px solid ${borderField}`,
+                }}
+              >
+                <FormControlLabel
+                  sx={{ m: 0, width: '100%' }}
+                  control={
+                    <Switch
+                      checked={activo}
+                      onChange={(e) => setActivo(e.target.checked)}
+                      sx={{
+                        '& .MuiSwitch-switchBase.Mui-checked': { color: brand },
+                        '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
+                          backgroundColor: brand,
+                        },
+                      }}
+                    />
+                  }
+                  label={
+                    <Typography variant="body2" fontWeight={600}>
+                      {activo ? 'Curso activo (visible en la oferta)' : 'Curso inactivo'}
+                    </Typography>
+                  }
+                />
+              </Box>
             </Grid>
           </Grid>
         </DialogContent>
 
-        <DialogActions sx={{ p: 3, gap: 2 }}>
-          <Button
-            onClick={handleClose}
-            variant="outlined"
-            disabled={isCreating || isUpdating}
-            sx={{
-              borderRadius: '12px',
-              textTransform: 'none',
-              fontWeight: 600,
-            }}
-          >
+        <VacacionalModalFooter>
+          <Button onClick={handleClose} disabled={isLoading} sx={cancelBtnSx}>
             Cancelar
           </Button>
           <Button
             type="submit"
             variant="contained"
-            disabled={isCreating || isUpdating}
-            sx={{
-              borderRadius: '12px',
-              textTransform: 'none',
-              fontWeight: 600,
-              background: isDark
-                ? 'linear-gradient(135deg, #facc15 0%, #f59e0b 100%)'
-                : 'linear-gradient(135deg, #0288d1 0%, #01579b 100%)',
-              color: isDark ? '#000' : '#fff',
-            }}
+            disabled={isLoading}
+            startIcon={
+              isLoading ? (
+                <CircularProgress size={16} color="inherit" />
+              ) : curso ? (
+                <SaveIcon sx={{ fontSize: 18 }} />
+              ) : (
+                <AddIcon sx={{ fontSize: 18 }} />
+              )
+            }
+            sx={primaryBtnSx}
           >
-            {isCreating || isUpdating
+            {isLoading
               ? curso
                 ? 'Actualizando...'
                 : 'Creando...'
               : curso
-              ? 'Actualizar'
-              : 'Crear'}
+              ? 'Actualizar curso'
+              : 'Crear curso'}
           </Button>
-        </DialogActions>
-      </form>
+        </VacacionalModalFooter>
+      </Box>
     </Dialog>
   );
 };

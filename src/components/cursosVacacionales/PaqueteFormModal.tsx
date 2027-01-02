@@ -3,28 +3,36 @@
 import React, { useState, useEffect } from 'react';
 import {
   Dialog,
-  DialogTitle,
   DialogContent,
-  DialogActions,
   Button,
   TextField,
   Grid,
   MenuItem,
   FormControlLabel,
   Switch,
-  useTheme,
   Typography,
-  Divider,
   InputAdornment,
   Box,
+  Chip,
+  CircularProgress,
   alpha,
 } from '@mui/material';
+import {
+  LocalOffer as LocalOfferIcon,
+  Save as SaveIcon,
+  Add as AddIcon,
+} from '@mui/icons-material';
 import { usePaquetesVacacionalesAdmin, usePeriodosVacacionales } from '@/hooks/useCursosVacacionales';
 import {
   PaqueteVacacional,
   PaqueteVacacionalCreate,
   TipoReglaPaquete,
 } from '@/types/cursoVacacionalTypes';
+import {
+  useVacacionalModalTheme,
+  VacacionalModalHeader,
+  VacacionalModalFooter,
+} from './VacacionalModalShell';
 
 interface PaqueteFormModalProps {
   open: boolean;
@@ -44,8 +52,16 @@ export const PaqueteFormModal: React.FC<PaqueteFormModalProps> = ({
   onClose,
   paquete,
 }) => {
-  const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
+  const {
+    isDark,
+    brand,
+    bgField,
+    borderField,
+    paperSx,
+    fieldSx,
+    primaryBtnSx,
+    cancelBtnSx,
+  } = useVacacionalModalTheme();
   const { crear, actualizar, isCreating, isUpdating } = usePaquetesVacacionalesAdmin();
   const { periodos } = usePeriodosVacacionales({ limit: 100 });
 
@@ -140,34 +156,40 @@ export const PaqueteFormModal: React.FC<PaqueteFormModalProps> = ({
         : (precioNum / cantNum).toFixed(2)
       : null;
 
+  const handleClose = () => {
+    if (!isLoading) onClose();
+  };
+
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={handleClose}
       maxWidth="sm"
       fullWidth
-      PaperProps={{
-        sx: {
-          borderRadius: '24px',
-          backgroundColor: isDark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.98)',
-          backdropFilter: 'blur(20px)',
-        },
-      }}
+      PaperProps={{ sx: paperSx }}
     >
-      <form onSubmit={handleSubmit}>
-        <DialogTitle sx={{ pb: 1 }}>
-          <Typography variant="h5" sx={{ fontWeight: 700 }}>
-            {paquete ? 'Editar Paquete / Tarifa' : 'Nuevo Paquete o Tarifa'}
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            Define paquetes fijos o tarifas rebajadas por volumen acumulables en el periodo
-          </Typography>
-        </DialogTitle>
+      <VacacionalModalHeader
+        eyebrow="Cursos vacacionales · Tarifas y paquetes"
+        title={paquete ? 'Editar paquete' : 'Nuevo paquete'}
+        subtitle="Define paquetes fijos o tarifas rebajadas por volumen acumulables en el periodo."
+        icon={<LocalOfferIcon />}
+        onClose={handleClose}
+        disabled={isLoading}
+      />
 
-        <Divider />
-
-        <DialogContent sx={{ pt: 3 }}>
-          <Grid container spacing={2.5}>
+      <Box
+        component="form"
+        onSubmit={handleSubmit}
+        sx={{
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+          flex: 1,
+          minHeight: 0,
+        }}
+      >
+        <DialogContent sx={{ px: 3, py: 3 }}>
+          <Grid container spacing={2}>
             <Grid size={{ xs: 12 }}>
               <TextField
                 select
@@ -177,10 +199,29 @@ export const PaqueteFormModal: React.FC<PaqueteFormModalProps> = ({
                 onChange={(e) => setPeriodoVacacionalId(e.target.value === '' ? '' : Number(e.target.value))}
                 error={!!errors.periodo_vacacional_id}
                 helperText={errors.periodo_vacacional_id}
+                sx={fieldSx}
               >
                 {periodos.map((p) => (
                   <MenuItem key={p.id} value={p.id}>
-                    {p.nombre} ({p.anio}) {p.activo ? '— Activo' : ''}
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <Typography variant="body2">
+                        {p.nombre} ({p.anio})
+                      </Typography>
+                      {p.activo && (
+                        <Chip
+                          label="Activo"
+                          size="small"
+                          sx={{
+                            height: 18,
+                            fontSize: '0.6rem',
+                            fontWeight: 700,
+                            bgcolor: alpha(brand, 0.15),
+                            color: brand,
+                            border: `1px solid ${alpha(brand, 0.3)}`,
+                          }}
+                        />
+                      )}
+                    </Box>
                   </MenuItem>
                 ))}
               </TextField>
@@ -198,6 +239,7 @@ export const PaqueteFormModal: React.FC<PaqueteFormModalProps> = ({
                     ? 'A partir de N cursos acumulados (por CI en el periodo), cada curso nuevo cobra este precio unitario.'
                     : 'Precio total fijo cuando el estudiante inscribe exactamente N cursos en una misma operación.'
                 }
+                sx={fieldSx}
               >
                 <MenuItem value="paquete_fijo">
                   Paquete fijo (cantidad exacta de cursos)
@@ -219,6 +261,7 @@ export const PaqueteFormModal: React.FC<PaqueteFormModalProps> = ({
                 onChange={(e) => setNombre(e.target.value)}
                 error={!!errors.nombre}
                 helperText={errors.nombre}
+                sx={fieldSx}
               />
             </Grid>
 
@@ -235,6 +278,7 @@ export const PaqueteFormModal: React.FC<PaqueteFormModalProps> = ({
                   (esVolumen ? 'Ej: 4 (aplica desde el 4to curso acumulado)' : undefined)
                 }
                 inputProps={{ min: 1, step: 1 }}
+                sx={fieldSx}
               />
             </Grid>
 
@@ -251,6 +295,7 @@ export const PaqueteFormModal: React.FC<PaqueteFormModalProps> = ({
                 InputProps={{
                   startAdornment: <InputAdornment position="start">Bs.</InputAdornment>,
                 }}
+                sx={fieldSx}
               />
             </Grid>
 
@@ -258,17 +303,22 @@ export const PaqueteFormModal: React.FC<PaqueteFormModalProps> = ({
               <Grid size={{ xs: 12 }}>
                 <Box
                   sx={{
-                    p: 1.8,
+                    p: 1.75,
                     borderRadius: '12px',
-                    bgcolor: isDark
-                      ? alpha(esVolumen ? '#8b5cf6' : '#10b981', 0.12)
-                      : alpha(esVolumen ? '#8b5cf6' : '#10b981', 0.08),
-                    border: `1px solid ${alpha(esVolumen ? '#8b5cf6' : '#10b981', 0.35)}`,
+                    background: alpha(esVolumen ? '#8b5cf6' : '#10b981', isDark ? 0.12 : 0.08),
+                    border: `1px solid ${alpha(esVolumen ? '#8b5cf6' : '#10b981', 0.25)}`,
                   }}
                 >
                   {esVolumen ? (
                     <Box>
-                      <Typography variant="body2" sx={{ color: isDark ? '#c4b5fd' : '#6d28d9', fontWeight: 700, mb: 0.5 }}>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: isDark ? '#c4b5fd' : '#6d28d9',
+                          fontWeight: 700,
+                          mb: 0.4,
+                        }}
+                      >
                         Vista previa — Tarifa por volumen (Bs. {precioNum.toFixed(2)} c/u desde {cantNum} cursos)
                       </Typography>
                       <Typography variant="caption" color="text.secondary" display="block">
@@ -281,7 +331,13 @@ export const PaqueteFormModal: React.FC<PaqueteFormModalProps> = ({
                       )}
                     </Box>
                   ) : (
-                    <Typography variant="body2" sx={{ color: '#10b981', fontWeight: 600 }}>
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        color: isDark ? '#6ee7b7' : '#047857',
+                        fontWeight: 700,
+                      }}
+                    >
                       Precio equivalente por curso: Bs. {precioPorCurso}
                     </Typography>
                   )}
@@ -298,59 +354,68 @@ export const PaqueteFormModal: React.FC<PaqueteFormModalProps> = ({
                 placeholder="Ej: Ideal para combinar deporte, arte y refuerzo escolar..."
                 value={descripcion}
                 onChange={(e) => setDescripcion(e.target.value)}
+                sx={fieldSx}
               />
             </Grid>
 
             <Grid size={{ xs: 12 }}>
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={activo}
-                    onChange={(e) => setActivo(e.target.checked)}
-                    color="success"
-                  />
-                }
-                label={activo ? 'Paquete activo (visible para inscripciones)' : 'Paquete inactivo'}
-              />
+              <Box
+                sx={{
+                  px: 2,
+                  py: 1.25,
+                  borderRadius: '12px',
+                  bgcolor: bgField,
+                  border: `1px solid ${borderField}`,
+                }}
+              >
+                <FormControlLabel
+                  sx={{ m: 0, width: '100%' }}
+                  control={
+                    <Switch
+                      checked={activo}
+                      onChange={(e) => setActivo(e.target.checked)}
+                      sx={{
+                        '& .MuiSwitch-switchBase.Mui-checked': { color: brand },
+                        '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
+                          backgroundColor: brand,
+                        },
+                      }}
+                    />
+                  }
+                  label={
+                    <Typography variant="body2" fontWeight={600}>
+                      {activo ? 'Paquete activo (visible para inscripciones)' : 'Paquete inactivo'}
+                    </Typography>
+                  }
+                />
+              </Box>
             </Grid>
           </Grid>
         </DialogContent>
 
-        <Divider />
-
-        <DialogActions sx={{ p: 3, gap: 2 }}>
-          <Button
-            onClick={onClose}
-            variant="outlined"
-            disabled={isLoading}
-            sx={{
-              borderRadius: '12px',
-              textTransform: 'none',
-              fontWeight: 600,
-              px: 3,
-            }}
-          >
+        <VacacionalModalFooter>
+          <Button onClick={handleClose} disabled={isLoading} sx={cancelBtnSx}>
             Cancelar
           </Button>
           <Button
             type="submit"
             variant="contained"
             disabled={isLoading}
-            sx={{
-              borderRadius: '12px',
-              textTransform: 'none',
-              fontWeight: 600,
-              px: 4,
-              background: isDark
-                ? 'linear-gradient(135deg, #facc15 0%, #f59e0b 100%)'
-                : 'linear-gradient(135deg, #0288d1 0%, #01579b 100%)',
-              color: isDark ? '#000' : '#fff',
-            }}
+            startIcon={
+              isLoading ? (
+                <CircularProgress size={16} color="inherit" />
+              ) : paquete ? (
+                <SaveIcon sx={{ fontSize: 18 }} />
+              ) : (
+                <AddIcon sx={{ fontSize: 18 }} />
+              )
+            }
+            sx={primaryBtnSx}
           >
-            {isLoading ? 'Guardando...' : paquete ? 'Guardar Cambios' : 'Crear Paquete'}
+            {isLoading ? 'Guardando...' : paquete ? 'Guardar cambios' : 'Crear paquete'}
           </Button>
-        </DialogActions>
-      </form>
+        </VacacionalModalFooter>
+      </Box>
     </Dialog>
   );
 };
