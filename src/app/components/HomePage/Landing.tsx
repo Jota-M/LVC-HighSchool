@@ -5,59 +5,29 @@ import {
   useTheme,
   Button,
   Box,
-  keyframes
+  keyframes,
 } from "@mui/material";
 import Navbar from "./Navbar";
+
+const fadeInUp = keyframes`
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+`;
+
+const fadeIn = keyframes`
+  from { opacity: 0; }
+  to { opacity: 1; }
+`;
 
 function Landing() {
   const theme = useTheme();
   const isDark = theme.palette.mode === "dark";
-
-  // Animaciones simples para mobile, completas para desktop
-  const fadeInUp = keyframes`
-    from { 
-      opacity: 0; 
-      transform: translateY(30px);
-    }
-    to { 
-      opacity: 1; 
-      transform: translateY(0);
-    }
-  `;
-
-  const fadeIn = keyframes`
-    from { opacity: 0; }
-    to { opacity: 1; }
-  `;
-
-  // Animaciones complejas solo para desktop
-  const glowPulse = keyframes`
-    0%, 100% {
-      text-shadow: 
-        0 0 10px rgba(250, 204, 21, 0.5),
-        0 0 20px rgba(250, 204, 21, 0.4),
-        0 0 30px rgba(250, 204, 21, 0.3),
-        0 0 40px rgba(250, 204, 21, 0.2),
-        0 5px 15px rgba(0, 0, 0, 0.3);
-    }
-    50% {
-      text-shadow: 
-        0 0 20px rgba(250, 204, 21, 0.8),
-        0 0 30px rgba(250, 204, 21, 0.6),
-        0 0 40px rgba(250, 204, 21, 0.4),
-        0 0 60px rgba(250, 204, 21, 0.3),
-        0 5px 20px rgba(0, 0, 0, 0.4);
-    }
-  `;
-
-  const shimmer = keyframes`
-    0% {
-      background-position: -1000px 0;
-    }
-    100% {
-      background-position: 1000px 0;
-    }
-  `;
 
   return (
     <Box
@@ -67,7 +37,7 @@ function Landing() {
         width: "100%",
         minHeight: "100vh",
         overflow: "hidden",
-        px: 2,
+        px: { xs: 2.5, md: 4 },
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -85,8 +55,8 @@ function Landing() {
           backgroundPosition: "center",
           backgroundAttachment: { xs: "scroll", md: "fixed" },
           backgroundImage: {
-            xs: "linear-gradient(to right, rgba(1, 35, 68, 0.72) 0%, rgba(1, 45, 86, 0.36) 52%, rgba(0, 0, 0, 0.08) 100%), url('/Fondos/fondo-mobile-w.webp')",
-            md: "linear-gradient(to right, rgba(1, 35, 68, 0.72) 0%, rgba(1, 45, 86, 0.36) 52%, rgba(0, 0, 0, 0.08) 100%), url('/Fondos/fondo-w.webp')",
+            xs: "linear-gradient(to bottom, rgba(6, 12, 24, 0.68) 0%, rgba(6, 12, 24, 0.56) 60%, rgba(6, 12, 24, 0.42) 100%), url('/Fondos/fondo-mobile-w.webp')",
+            md: "linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, transparent 24%), linear-gradient(to right, rgba(6, 12, 24, 0.80) 0%, rgba(6, 12, 24, 0.46) 44%, rgba(6, 12, 24, 0.12) 70%, transparent 100%), url('/Fondos/fondo-w.webp')",
           },
           opacity: isDark ? 0 : 1,
           transition: "opacity 0.85s ease-in-out",
@@ -105,14 +75,18 @@ function Landing() {
           backgroundPosition: "center",
           backgroundAttachment: { xs: "scroll", md: "fixed" },
           backgroundImage: {
-            xs: "linear-gradient(to right, rgba(4, 10, 22, 0.78) 0%, rgba(4, 10, 22, 0.42) 52%, rgba(4, 10, 22, 0.14) 100%), url('/Fondos/fondo-mobile.webp')",
-            md: "linear-gradient(to right, rgba(4, 10, 22, 0.78) 0%, rgba(4, 10, 22, 0.42) 52%, rgba(4, 10, 22, 0.14) 100%), url('/Fondos/fondo.webp')",
+            xs: "linear-gradient(to bottom, rgba(2, 6, 16, 0.72) 0%, rgba(2, 6, 16, 0.58) 60%, rgba(2, 6, 16, 0.42) 100%), url('/Fondos/fondo-mobile.webp')",
+            md: "linear-gradient(to bottom, rgba(2, 6, 16, 0.45) 0%, transparent 24%), linear-gradient(to right, rgba(2, 6, 16, 0.82) 0%, rgba(2, 6, 16, 0.46) 46%, rgba(2, 6, 16, 0.14) 72%, transparent 100%), url('/Fondos/fondo.webp')",
           },
           opacity: isDark ? 1 : 0,
           transition: "opacity 0.85s ease-in-out",
         }}
       />
-      <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;600;700;800;900&family=Bebas+Neue&display=swap" rel="stylesheet"></link>
+
+      <link
+        href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&family=Bebas+Neue&display=swap"
+        rel="stylesheet"
+      />
       <Navbar />
 
       <Box
@@ -129,30 +103,24 @@ function Landing() {
       >
         <Box
           sx={{
-            width: { xs: "100%", md: "90%" },
+            width: { xs: "100%", md: "95%" },
             textAlign: { xs: "center", md: "left" },
           }}
         >
-          {/* Título principal mejorado */}
-          <Box sx={{ mb: 1 }}>
+          <Box sx={{ mb: 1.5 }}>
             <Typography
               variant="h1"
               sx={{
                 fontFamily: "'Montserrat', sans-serif",
-                fontSize: { xs: "1.2rem", sm: "1.8rem", md: "2.5rem", lg: "3rem" },
-                fontWeight: "900",
-                color: "#facc15",
-                animation: `${fadeInUp} 0.6s ease-out forwards`,
+                fontSize: { xs: "1.35rem", sm: "1.9rem", md: "2.35rem" },
+                fontWeight: 800,
+                color: "#ffffff",
                 textTransform: "uppercase",
-                letterSpacing: "0.05em",
-                lineHeight: 1.2,
-                mb: 1,
-                textShadow: {
-                  xs: "0 2px 8px rgba(0, 0, 0, 0.5)",
-                  md: `0 0 20px rgba(250, 204, 21, 0.4),
-                       0 5px 15px rgba(0, 0, 0, 0.5),
-                       0 10px 30px rgba(0, 0, 0, 0.3)`
-                },
+                letterSpacing: "0.06em",
+                lineHeight: 1.15,
+                mb: 0.75,
+                textShadow: "0 2px 14px rgba(0, 0, 0, 0.45)",
+                animation: `${fadeInUp} 0.6s ease-out both`,
               }}
             >
               Educación Con
@@ -162,94 +130,62 @@ function Landing() {
               variant="h1"
               sx={{
                 fontFamily: "'Montserrat', sans-serif",
-                fontSize: { xs: "2rem", sm: "2.8rem", md: "3.5rem", lg: "3rem" },
-                fontWeight: "900",
+                fontSize: { xs: "2.1rem", sm: "2.9rem", md: "3.3rem" },
+                fontWeight: 900,
                 color: "#facc15",
-                animation: {
-                  xs: `${fadeInUp} 0.6s ease-out 0.15s forwards`,
-                  md: `${fadeInUp} 1s ease-out 0.2s forwards, ${glowPulse} 3s ease-in-out 1.5s infinite`
-                },
-                opacity: 0,
-                animationFillMode: "forwards",
                 textTransform: "uppercase",
-                letterSpacing: "0.05em",
-                lineHeight: 1.2,
-                textShadow: {
-                  xs: "0 2px 8px rgba(0, 0, 0, 0.5)",
-                  md: `0 0 20px rgba(250, 204, 21, 0.4),
-                       0 5px 15px rgba(0, 0, 0, 0.5),
-                       0 10px 30px rgba(0, 0, 0, 0.3)`
-                },
+                letterSpacing: "0.04em",
+                lineHeight: 1.1,
+                textShadow: "0 3px 18px rgba(0, 0, 0, 0.48)",
+                animation: `${fadeInUp} 0.7s ease-out 0.12s both`,
               }}
             >
               Valores Cristianos
             </Typography>
           </Box>
 
-          {/* Excelencia Académica con diseño impactante */}
           <Box sx={{ mb: 3 }}>
             <Typography
               variant="h2"
               sx={{
                 fontFamily: "'Bebas Neue', sans-serif",
-                fontSize: { xs: "1.8rem", sm: "2.5rem", md: "3.2rem", lg: "2.8rem" },
-                fontWeight: "400",
-                color: "#fff",
-                animation: {
-                  xs: `${fadeInUp} 0.6s ease-out 0.3s forwards`,
-                  md: `${fadeInUp} 0.8s ease-out 0.4s forwards`
-                },
-                opacity: 0,
-                animationFillMode: "forwards",
+                fontSize: { xs: "1.85rem", sm: "2.5rem", md: "2.95rem" },
+                fontWeight: 400,
+                color: "#ffffff",
                 textTransform: "uppercase",
                 letterSpacing: "0.08em",
-                position: "relative",
-                display: "inline-block",
-                textShadow: "0 2px 10px rgba(0, 0, 0, 0.3)",
-
-                "&::before": {
-                  content: '""',
-                  position: "absolute",
-                  top: "50%",
-                  left: "-10px",
-                  right: "-10px",
-                  height: "60%",
-                  background: "rgba(2, 119, 189, 0.15)",
-                  transform: "translateY(-50%) skewX(-10deg)",
-                  zIndex: -1,
-                  borderRadius: "8px",
-                  display: { xs: "none", md: "block" }
-                },
-
-                "&::after": {
-                  content: '""',
-                  position: "absolute",
-                  bottom: "-8px",
-                  left: "0",
-                  width: "100%",
-                  height: "4px",
-                  background: "linear-gradient(90deg, transparent, #facc15, transparent)",
-                  animation: {
-                    xs: "none",
-                    md: `${shimmer} 3s ease-in-out 2s infinite`
-                  },
-                  display: { xs: "none", md: "block" }
-                }
+                lineHeight: 1.1,
+                textShadow: "0 2px 12px rgba(0, 0, 0, 0.45)",
+                animation: `${fadeInUp} 0.7s ease-out 0.25s both`,
               }}
             >
               y Excelencia Académica
             </Typography>
+
+            <Box
+              sx={{
+                width: "100%",
+                maxWidth: "280px",
+                height: "3px",
+                borderRadius: "2px",
+                mt: 1,
+                mx: { xs: "auto", md: 0 },
+                background:
+                  "linear-gradient(90deg, #facc15, #38bdf8, transparent)",
+                animation: `${fadeIn} 0.6s ease-out 0.4s both`,
+              }}
+            />
           </Box>
 
           <Typography
             variant="h3"
             sx={{
-              fontSize: { xs: "1rem", sm: "1.25rem", md: "1rem" },
-              color: "rgba(255,255,255,0.95)",
+              fontSize: { xs: "0.95rem", sm: "1.1rem", md: "1.05rem" },
+              fontWeight: 500,
+              color: "rgba(255, 255, 255, 0.90)",
               fontFamily: "'Montserrat', sans-serif",
-              animation: `${fadeIn} 0.6s ease forwards 0.5s`,
-              opacity: 0,
-              animationFillMode: "forwards",
+              textShadow: "0 1px 8px rgba(0, 0, 0, 0.45)",
+              animation: `${fadeIn} 0.6s ease-out 0.45s both`,
             }}
           >
             Unidad Educativa Particular La Voz de Cristo.
@@ -262,31 +198,29 @@ function Landing() {
               gap: 2,
               justifyContent: { xs: "center", md: "flex-start" },
               mt: 4,
-              animation: `${fadeIn} 0.6s ease forwards 0.7s`,
-              opacity: 0,
-              animationFillMode: "forwards",
+              animation: `${fadeIn} 0.6s ease-out 0.6s both`,
             }}
           >
             <Button
               href="#Nosotros"
               variant="contained"
               sx={{
+                fontFamily: "'Montserrat', sans-serif",
                 backgroundColor: "#facc15",
-                color: "#111",
+                color: "#0f172a",
                 px: 4,
-                py: 1.5,
-                fontWeight: "bold",
+                py: 1.4,
+                fontWeight: 800,
                 borderRadius: "10px",
-                boxShadow: "0px 4px 15px rgba(0,0,0,0.3)",
+                textTransform: "uppercase",
+                letterSpacing: "0.04em",
+                boxShadow: "0 6px 20px rgba(0, 0, 0, 0.30)",
                 "&:hover": {
-                  backgroundColor: "#f57f17",
-                  transform: { xs: "none", md: "translateY(-3px)" },
-                  boxShadow: {
-                    xs: "0px 4px 15px rgba(0,0,0,0.3)",
-                    md: "0px 8px 25px rgba(249, 168, 37, 0.4)"
-                  },
+                  backgroundColor: "#eab308",
+                  transform: { xs: "none", md: "translateY(-2px)" },
+                  boxShadow: "0 10px 26px rgba(250, 204, 21, 0.35)",
                 },
-                transition: "all 0.3s ease"
+                transition: "all 0.25s ease",
               }}
             >
               Conócenos
@@ -296,23 +230,27 @@ function Landing() {
               href="#Contactos"
               variant="outlined"
               sx={{
-                color: "#fff",
-                borderColor: "#0277bd",
-                borderWidth: 2,
+                fontFamily: "'Montserrat', sans-serif",
+                backgroundColor: "rgba(6, 12, 24, 0.52)",
+                backdropFilter: "blur(10px)",
+                WebkitBackdropFilter: "blur(10px)",
+                color: "#ffffff",
+                borderColor: "rgba(255, 255, 255, 0.60)",
+                borderWidth: "1.5px",
                 px: 4,
-                py: 1.5,
-                fontWeight: "bold",
+                py: 1.4,
+                fontWeight: 700,
                 borderRadius: "10px",
+                textTransform: "uppercase",
+                letterSpacing: "0.04em",
                 "&:hover": {
                   backgroundColor: "#0277bd",
-                  color: "#fff",
-                  transform: { xs: "none", md: "translateY(-3px)" },
-                  boxShadow: {
-                    xs: "none",
-                    md: "0px 8px 25px rgba(2, 119, 189, 0.4)"
-                  },
+                  borderColor: "#0277bd",
+                  color: "#ffffff",
+                  transform: { xs: "none", md: "translateY(-2px)" },
+                  boxShadow: "0 10px 24px rgba(2, 119, 189, 0.38)",
                 },
-                transition: "all 0.3s ease"
+                transition: "all 0.25s ease",
               }}
             >
               Solicitar información
