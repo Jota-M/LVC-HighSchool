@@ -24,7 +24,6 @@ import Visibility from '@mui/icons-material/Visibility';
 import VisibilityOff from '@mui/icons-material/VisibilityOff';
 import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
-import SchoolIcon from '@mui/icons-material/School';
 import VerifiedIcon from '@mui/icons-material/Verified';
 import AutoStoriesIcon from '@mui/icons-material/AutoStories';
 import GroupsIcon from '@mui/icons-material/Groups';
@@ -73,24 +72,58 @@ export default function LoginPage() {
   if (authLoading || user) {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh' }}>
-        <CircularProgress sx={{ color: '#facc15' }} />
+        <CircularProgress sx={{ color: isDark ? '#facc15' : '#0288d1' }} />
       </Box>
     );
   }
 
+  const brand = isDark ? '#facc15' : '#0288d1';
   const colors = {
-    background: isDark ? '#0a0a0a' : '#f0f4f8',
-    cardBg: isDark ? 'rgba(20, 20, 20, 0.95)' : 'rgba(255, 255, 255, 0.95)',
-    borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)',
-    textPrimary: isDark ? '#ffffff' : '#1a202c',
-    textSecondary: isDark ? 'rgba(255, 255, 255, 0.7)' : 'rgba(0, 0, 0, 0.6)',
-    inputBg: isDark ? 'rgba(30, 30, 30, 0.5)' : 'rgba(255, 255, 255, 0.8)',
-    inputBorder: isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.2)',
-    gradient1: isDark ? 'rgba(250, 204, 21, 0.15)' : 'rgba(250, 204, 21, 0.1)',
-    gradient2: isDark ? 'rgba(2, 119, 189, 0.15)' : 'rgba(2, 119, 189, 0.1)',
-    iconColor: isDark ? '#facc15' : '#f59e0b',
-    primaryColor: isDark ? '#facc15' : '#f59e0b',
-    secondaryColor: isDark ? '#0277bd' : '#01579b',
+    cardBg: isDark ? 'rgba(9, 16, 29, 0.96)' : '#ffffff',
+    borderColor: isDark ? 'rgba(250, 204, 21, 0.22)' : 'rgba(15, 23, 42, 0.10)',
+    textPrimary: isDark ? '#ffffff' : '#0f172a',
+    textSecondary: isDark ? 'rgba(255, 255, 255, 0.72)' : '#475569',
+    inputBg: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(2, 136, 209, 0.03)',
+    inputBorder: isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(15, 23, 42, 0.16)',
+    iconColor: brand,
+    headingColor: isDark ? '#facc15' : '#01579b',
+    leftBg: isDark
+      ? 'linear-gradient(145deg, rgba(9, 16, 29, 0.94) 0%, rgba(15, 29, 56, 0.94) 100%)'
+      : 'linear-gradient(145deg, #014f86 0%, #01579b 52%, #0277bd 100%)',
+  };
+
+  const inputSx = {
+    '& .MuiOutlinedInput-root': {
+      background: colors.inputBg,
+      borderRadius: '14px',
+      transition: 'border-color 0.2s, box-shadow 0.2s',
+      '& fieldset': {
+        borderColor: colors.inputBorder,
+        borderRadius: '14px',
+      },
+      '&:hover fieldset': {
+        borderColor: isDark ? 'rgba(250, 204, 21, 0.5)' : 'rgba(2, 136, 209, 0.5)',
+      },
+      '&.Mui-focused fieldset': {
+        borderColor: brand,
+        borderWidth: '1.5px',
+        borderRadius: '14px',
+      },
+      '&.Mui-focused': {
+        boxShadow: isDark
+          ? '0 0 0 3px rgba(250, 204, 21, 0.12)'
+          : '0 0 0 3px rgba(2, 136, 209, 0.12)',
+      },
+    },
+    '& .MuiInputLabel-root': {
+      color: colors.textSecondary,
+      '&.Mui-focused': {
+        color: brand,
+      },
+    },
+    '& .MuiInputBase-input': {
+      color: colors.textPrimary,
+    },
   };
 
   return (
@@ -119,31 +152,38 @@ export default function LoginPage() {
           left: 0,
           width: "100%",
           height: "100%",
-          background: isDark 
-            ? "rgba(0, 0, 0, 0.75)"
-            : "rgba(0, 0, 0, 0.4)",
+          background: isDark
+            ? "rgba(6, 12, 24, 0.82)"
+            : "linear-gradient(135deg, rgba(1, 55, 105, 0.52), rgba(15, 23, 42, 0.50))",
           zIndex: 0,
         },
       }}
     >
       <Container maxWidth="md" sx={{ position: 'relative', zIndex: 1, py: 4 }}>
-        <Grid container spacing={0} sx={{ minHeight: '500px' }}>
+        <Grid
+          container
+          spacing={0}
+          sx={{
+            minHeight: '500px',
+            borderRadius: '20px',
+            overflow: 'hidden',
+            boxShadow: isDark
+              ? '0 24px 60px rgba(0, 0, 0, 0.65)'
+              : '0 24px 60px rgba(15, 23, 42, 0.28)',
+            border: `1px solid ${colors.borderColor}`,
+          }}
+        >
           {/* Columna Izquierda - Información */}
           <Grid size={{xs:12, md:6}} sx={{ display: { xs: 'none', md: 'flex' } }}>
             <Box
               sx={{
                 width: '100%',
-                background: isDark 
-                  ? 'linear-gradient(135deg, rgba(250, 204, 21, 0.15), rgba(2, 119, 189, 0.15))'
-                  : 'linear-gradient(135deg, rgba(250, 204, 21, 0.2), rgba(2, 119, 189, 0.2))',
+                background: colors.leftBg,
                 backdropFilter: 'blur(20px)',
-                borderRadius: '20px 0 0 20px',
                 padding: 4,
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'center',
-                border: `1px solid ${colors.borderColor}`,
-                borderRight: 'none',
                 position: 'relative',
                 overflow: 'hidden',
                 '&::before': {
@@ -153,43 +193,44 @@ export default function LoginPage() {
                   left: '-50%',
                   width: '200%',
                   height: '200%',
-                  background: `radial-gradient(circle, ${colors.gradient1} 0%, transparent 70%)`,
+                  background: isDark
+                    ? 'radial-gradient(circle, rgba(250, 204, 21, 0.14) 0%, transparent 65%)'
+                    : 'radial-gradient(circle, rgba(250, 204, 21, 0.18) 0%, transparent 60%)',
                   animation: 'pulse 8s ease-in-out infinite',
                   '@keyframes pulse': {
-                    '0%, 100%': { opacity: 0.3, transform: 'scale(1)' },
-                    '50%': { opacity: 0.6, transform: 'scale(1.1)' },
+                    '0%, 100%': { opacity: 0.35, transform: 'scale(1)' },
+                    '50%': { opacity: 0.65, transform: 'scale(1.08)' },
                   },
                 },
               }}
             >
               <Box sx={{ position: 'relative', zIndex: 1 }}>
                 {/* Logo */}
-                <Box sx={{ textAlign: 'center', mb: 3 }}>
+                <Box sx={{ textAlign: 'center', mb: 3.5 }}>
                   <Box
                     sx={{
                       display: 'inline-flex',
                       p: 2,
-                      borderRadius: '16px',
-                      background: isDark 
-                        ? 'rgba(250, 204, 21, 0.15)'
-                        : 'rgba(250, 204, 21, 0.2)',
-                      border: `1px solid ${colors.iconColor}`,
+                      borderRadius: '18px',
+                      background: 'rgba(255, 255, 255, 0.14)',
+                      border: '1px solid rgba(250, 204, 21, 0.45)',
+                      backdropFilter: 'blur(8px)',
                       mb: 2,
                     }}
                   >
-                    <img src="/logo.png" style={{ width: 100 }} alt="" />
+                    <img src="/logo.png" style={{ width: 96 }} alt="La Voz de Cristo" />
                   </Box>
-                  
+
                   <Typography
-                    variant="body1"
+                    variant="body2"
                     sx={{
                       fontFamily: "'Montserrat', sans-serif",
-                      fontWeight: 600,
-                      background: `linear-gradient(135deg, ${colors.iconColor}, ${colors.secondaryColor})`,
-                      WebkitBackgroundClip: 'text',
-                      WebkitTextFillColor: 'transparent',
+                      fontWeight: 700,
+                      color: '#fde047',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.08em',
                       mb: 0.5,
-                      fontSize: '0.9rem',
+                      fontSize: '0.75rem',
                     }}
                   >
                     Unidad Educativa Particular
@@ -199,8 +240,8 @@ export default function LoginPage() {
                     sx={{
                       fontFamily: "'Montserrat', sans-serif",
                       fontWeight: 800,
-                      color: colors.textPrimary,
-                      mb: 1,
+                      color: '#ffffff',
+                      mb: 0.75,
                       fontSize: '1.5rem',
                       textTransform: 'uppercase',
                       letterSpacing: '0.02em',
@@ -208,13 +249,11 @@ export default function LoginPage() {
                   >
                     La Voz de Cristo
                   </Typography>
-                  
-                  
 
                   <Typography
                     variant="body2"
                     sx={{
-                      color: colors.textSecondary,
+                      color: 'rgba(255, 255, 255, 0.82)',
                       fontFamily: "'Montserrat', sans-serif",
                       fontSize: '0.8rem',
                       fontStyle: 'italic',
@@ -231,19 +270,18 @@ export default function LoginPage() {
                       sx={{
                         p: 1,
                         borderRadius: '10px',
-                        background: isDark 
-                          ? 'rgba(250, 204, 21, 0.1)'
-                          : 'rgba(250, 204, 21, 0.15)',
-                        border: `1px solid ${colors.iconColor}40`,
+                        display: 'flex',
+                        background: 'rgba(250, 204, 21, 0.18)',
+                        border: '1px solid rgba(250, 204, 21, 0.35)',
                       }}
                     >
-                      <VerifiedIcon sx={{ color: colors.iconColor, fontSize: 22 }} />
+                      <VerifiedIcon sx={{ color: '#facc15', fontSize: 22 }} />
                     </Box>
                     <Box>
                       <Typography
                         variant="subtitle2"
                         sx={{
-                          color: colors.textPrimary,
+                          color: '#ffffff',
                           fontWeight: 700,
                           fontFamily: "'Montserrat', sans-serif",
                           fontSize: '0.85rem',
@@ -254,7 +292,7 @@ export default function LoginPage() {
                       <Typography
                         variant="body2"
                         sx={{
-                          color: colors.textSecondary,
+                          color: 'rgba(255, 255, 255, 0.78)',
                           fontSize: '0.75rem',
                         }}
                       >
@@ -268,19 +306,18 @@ export default function LoginPage() {
                       sx={{
                         p: 1,
                         borderRadius: '10px',
-                        background: isDark 
-                          ? 'rgba(2, 119, 189, 0.1)'
-                          : 'rgba(2, 119, 189, 0.15)',
-                        border: `1px solid ${colors.secondaryColor}40`,
+                        display: 'flex',
+                        background: 'rgba(125, 211, 252, 0.18)',
+                        border: '1px solid rgba(125, 211, 252, 0.35)',
                       }}
                     >
-                      <AutoStoriesIcon sx={{ color: colors.secondaryColor, fontSize: 22 }} />
+                      <AutoStoriesIcon sx={{ color: '#7dd3fc', fontSize: 22 }} />
                     </Box>
                     <Box>
                       <Typography
                         variant="subtitle2"
                         sx={{
-                          color: colors.textPrimary,
+                          color: '#ffffff',
                           fontWeight: 700,
                           fontFamily: "'Montserrat', sans-serif",
                           fontSize: '0.85rem',
@@ -291,7 +328,7 @@ export default function LoginPage() {
                       <Typography
                         variant="body2"
                         sx={{
-                          color: colors.textSecondary,
+                          color: 'rgba(255, 255, 255, 0.78)',
                           fontSize: '0.75rem',
                         }}
                       >
@@ -305,19 +342,18 @@ export default function LoginPage() {
                       sx={{
                         p: 1,
                         borderRadius: '10px',
-                        background: isDark 
-                          ? 'rgba(250, 204, 21, 0.1)'
-                          : 'rgba(250, 204, 21, 0.15)',
-                        border: `1px solid ${colors.iconColor}40`,
+                        display: 'flex',
+                        background: 'rgba(250, 204, 21, 0.18)',
+                        border: '1px solid rgba(250, 204, 21, 0.35)',
                       }}
                     >
-                      <GroupsIcon sx={{ color: colors.iconColor, fontSize: 22 }} />
+                      <GroupsIcon sx={{ color: '#facc15', fontSize: 22 }} />
                     </Box>
                     <Box>
                       <Typography
                         variant="subtitle2"
                         sx={{
-                          color: colors.textPrimary,
+                          color: '#ffffff',
                           fontWeight: 700,
                           fontFamily: "'Montserrat', sans-serif",
                           fontSize: '0.85rem',
@@ -328,7 +364,7 @@ export default function LoginPage() {
                       <Typography
                         variant="body2"
                         sx={{
-                          color: colors.textSecondary,
+                          color: 'rgba(255, 255, 255, 0.78)',
                           fontSize: '0.75rem',
                         }}
                       >
@@ -343,17 +379,15 @@ export default function LoginPage() {
 
           {/* Columna Derecha - Login Form */}
           <Grid size={{xs:12, md:6}}>
-            <Card 
-              sx={{ 
+            <Card
+              elevation={0}
+              sx={{
                 width: '100%',
                 height: '100%',
                 background: colors.cardBg,
                 backdropFilter: 'blur(20px)',
-                border: `1px solid ${colors.borderColor}`,
-                borderRadius: { xs: '20px', md: '0 20px 20px 0' },
-                boxShadow: isDark 
-                  ? '0 8px 32px 0 rgba(0, 0, 0, 0.37)' 
-                  : '0 8px 32px 0 rgba(0, 0, 0, 0.1)',
+                borderRadius: 0,
+                boxShadow: 'none',
                 position: 'relative',
                 overflow: 'hidden',
                 display: 'flex',
@@ -365,8 +399,10 @@ export default function LoginPage() {
                   top: 0,
                   left: 0,
                   right: 0,
-                  height: '4px',
-                  background: `linear-gradient(90deg, ${colors.primaryColor}, ${colors.secondaryColor}, ${colors.primaryColor})`,
+                  height: '3px',
+                  background: isDark
+                    ? 'linear-gradient(90deg, #facc15, #38bdf8, #facc15)'
+                    : 'linear-gradient(90deg, #01579b, #0288d1, #facc15)',
                   backgroundSize: '200% 100%',
                   animation: 'shimmer 3s linear infinite',
                   '@keyframes shimmer': {
@@ -376,7 +412,7 @@ export default function LoginPage() {
                 },
               }}
             >
-              <CardContent sx={{ p: { xs: 3, sm: 4, md: 4 } }}>
+              <CardContent sx={{ p: { xs: 3, sm: 4, md: 4.5 } }}>
                 {/* Logo móvil */}
                 <Box sx={{ textAlign: 'center', mb: 3, display: { xs: 'block', md: 'none' } }}>
                   <Box
@@ -384,21 +420,21 @@ export default function LoginPage() {
                       display: 'inline-flex',
                       p: 1.5,
                       borderRadius: '16px',
-                      background: isDark 
-                        ? 'linear-gradient(135deg, rgba(250, 204, 21, 0.15), rgba(2, 119, 189, 0.15))'
-                        : 'linear-gradient(135deg, rgba(250, 204, 21, 0.1), rgba(2, 119, 189, 0.1))',
-                      border: `1px solid ${colors.iconColor}30`,
+                      background: isDark
+                        ? 'rgba(250, 204, 21, 0.12)'
+                        : 'rgba(2, 136, 209, 0.08)',
+                      border: `1px solid ${isDark ? 'rgba(250, 204, 21, 0.3)' : 'rgba(2, 136, 209, 0.25)'}`,
                       mb: 1.5,
                     }}
                   >
-                    <SchoolIcon sx={{ fontSize: 40, color: colors.iconColor }} />
+                    <img src="/logo.png" style={{ width: 64 }} alt="La Voz de Cristo" />
                   </Box>
                   <Typography
                     variant="h6"
                     sx={{
                       fontFamily: "'Montserrat', sans-serif",
                       fontWeight: 800,
-                      color: colors.textPrimary,
+                      color: isDark ? '#ffffff' : '#01579b',
                       fontSize: '1.1rem',
                     }}
                   >
@@ -406,27 +442,25 @@ export default function LoginPage() {
                   </Typography>
                 </Box>
 
-                <Box sx={{ textAlign: 'center', mb: 3 }}>
-                  <Typography 
-                    variant="h5" 
-                    sx={{ 
-                      fontWeight: 700,
+                <Box sx={{ textAlign: 'center', mb: 3.5 }}>
+                  <Typography
+                    variant="h5"
+                    sx={{
+                      fontWeight: 800,
                       fontFamily: "'Montserrat', sans-serif",
-                      background: `linear-gradient(135deg, ${colors.iconColor}, ${colors.secondaryColor})`,
-                      WebkitBackgroundClip: 'text',
-                      WebkitTextFillColor: 'transparent',
+                      color: colors.headingColor,
                       mb: 0.5,
-                      letterSpacing: '-0.01em',
-                      fontSize: { xs: '1.5rem', sm: '1.6rem' },
+                      letterSpacing: '-0.02em',
+                      fontSize: { xs: '1.55rem', sm: '1.7rem' },
                     }}
                   >
                     Bienvenido
                   </Typography>
-                  <Typography 
-                    variant="body2" 
-                    sx={{ 
-                      color: colors.textSecondary, 
-                      fontSize: '0.85rem',
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: colors.textSecondary,
+                      fontSize: '0.86rem',
                       fontFamily: "'Montserrat', sans-serif",
                     }}
                   >
@@ -435,14 +469,14 @@ export default function LoginPage() {
                 </Box>
 
                 <form onSubmit={handleSubmit}>
-                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.25 }}>
                     {error && (
-                      <Alert 
+                      <Alert
                         severity="error"
                         sx={{
-                          background: isDark ? 'rgba(239, 68, 68, 0.1)' : 'rgba(239, 68, 68, 0.08)',
+                          background: isDark ? 'rgba(239, 68, 68, 0.12)' : 'rgba(239, 68, 68, 0.08)',
                           border: '1px solid rgba(239, 68, 68, 0.25)',
-                          borderRadius: '10px',
+                          borderRadius: '12px',
                           color: isDark ? '#fca5a5' : '#dc2626',
                           fontSize: '0.85rem',
                           py: 0.5,
@@ -459,31 +493,7 @@ export default function LoginPage() {
                       value={credential}
                       onChange={(e) => setCredential(e.target.value)}
                       disabled={loading}
-                      sx={{
-                        '& .MuiOutlinedInput-root': {
-                          background: colors.inputBg,
-                          borderRadius: '12px',
-                          '& fieldset': {
-                            borderColor: colors.inputBorder,
-                          },
-                          '&:hover fieldset': {
-                            borderColor: `${colors.primaryColor}80`,
-                          },
-                          '&.Mui-focused fieldset': {
-                            borderColor: colors.primaryColor,
-                            borderWidth: '2px',
-                          },
-                        },
-                        '& .MuiInputLabel-root': {
-                          color: colors.textSecondary,
-                          '&.Mui-focused': {
-                            color: colors.iconColor,
-                          },
-                        },
-                        '& .MuiInputBase-input': {
-                          color: colors.textPrimary,
-                        },
-                      }}
+                      sx={inputSx}
                       InputProps={{
                         startAdornment: (
                           <InputAdornment position="start">
@@ -500,31 +510,7 @@ export default function LoginPage() {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       disabled={loading}
-                      sx={{
-                        '& .MuiOutlinedInput-root': {
-                          background: colors.inputBg,
-                          borderRadius: '12px',
-                          '& fieldset': {
-                            borderColor: colors.inputBorder,
-                          },
-                          '&:hover fieldset': {
-                            borderColor: `${colors.primaryColor}80`,
-                          },
-                          '&.Mui-focused fieldset': {
-                            borderColor: colors.primaryColor,
-                            borderWidth: '2px',
-                          },
-                        },
-                        '& .MuiInputLabel-root': {
-                          color: colors.textSecondary,
-                          '&.Mui-focused': {
-                            color: colors.iconColor,
-                          },
-                        },
-                        '& .MuiInputBase-input': {
-                          color: colors.textPrimary,
-                        },
-                      }}
+                      sx={inputSx}
                       InputProps={{
                         startAdornment: (
                           <InputAdornment position="start">
@@ -533,8 +519,8 @@ export default function LoginPage() {
                         ),
                         endAdornment: (
                           <InputAdornment position="end">
-                            <IconButton 
-                              onClick={() => setShowPassword(!showPassword)} 
+                            <IconButton
+                              onClick={() => setShowPassword(!showPassword)}
                               edge="end"
                               sx={{ color: colors.textSecondary }}
                             >
@@ -552,42 +538,40 @@ export default function LoginPage() {
                       size="large"
                       disabled={loading || !credential || !password}
                       sx={{
-                        background: `linear-gradient(135deg, ${colors.primaryColor}, ${colors.secondaryColor})`,
+                        mt: 0.5,
+                        background: isDark
+                          ? 'linear-gradient(135deg, #facc15 0%, #eab308 100%)'
+                          : 'linear-gradient(135deg, #0288d1 0%, #01579b 100%)',
+                        color: isDark ? '#0f172a' : '#ffffff',
                         py: 1.5,
                         fontWeight: 700,
-                        fontSize: '0.95rem',
+                        fontSize: '0.92rem',
                         fontFamily: "'Montserrat', sans-serif",
-                        borderRadius: '10px',
+                        borderRadius: '12px',
                         textTransform: 'uppercase',
-                        letterSpacing: '0.03em',
-                        boxShadow: `0 3px 12px 0 ${colors.primaryColor}40`,
-                        position: 'relative',
-                        overflow: 'hidden',
+                        letterSpacing: '0.04em',
+                        boxShadow: isDark
+                          ? '0 6px 18px rgba(250, 204, 21, 0.30)'
+                          : '0 6px 18px rgba(2, 136, 209, 0.35)',
+                        transition: 'all 0.2s ease',
                         '&:hover': {
-                          background: `linear-gradient(135deg, ${isDark ? '#f59e0b' : '#d97706'}, ${isDark ? '#01579b' : '#003c6c'})`,
-                          boxShadow: `0 6px 20px 0 ${colors.primaryColor}66`,
-                          transform: 'translateY(-2px)',
+                          background: isDark
+                            ? 'linear-gradient(135deg, #fde047 0%, #ca8a04 100%)'
+                            : 'linear-gradient(135deg, #0277bd 0%, #014377 100%)',
+                          boxShadow: isDark
+                            ? '0 8px 22px rgba(250, 204, 21, 0.42)'
+                            : '0 8px 22px rgba(2, 136, 209, 0.45)',
+                          transform: 'translateY(-1px)',
                         },
-                        '&:disabled': {
-                          background: `${colors.primaryColor}4D`,
-                        },
-                        '&::before': {
-                          content: '""',
-                          position: 'absolute',
-                          top: 0,
-                          left: '-100%',
-                          width: '100%',
-                          height: '100%',
-                          background: 'linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent)',
-                          transition: 'left 0.5s',
-                        },
-                        '&:hover::before': {
-                          left: '100%',
+                        '&.Mui-disabled': {
+                          background: isDark ? 'rgba(250, 204, 21, 0.18)' : '#e2e8f0',
+                          color: isDark ? 'rgba(255, 255, 255, 0.45)' : '#64748b',
+                          boxShadow: 'none',
                         },
                       }}
                     >
                       {loading ? (
-                        <CircularProgress size={24} sx={{ color: '#fff' }} />
+                        <CircularProgress size={24} sx={{ color: isDark ? '#0f172a' : '#fff' }} />
                       ) : (
                         'Iniciar Sesión'
                       )}

@@ -94,10 +94,22 @@ function Navbar() {
             />
 
             <div className="ml-3 text-xl font-bold select-none">
-              <h3 className="text-sm md:text-base bg-gradient-to-r from-yellow-300 to-yellow-500 bg-clip-text text-transparent">
+              <h3
+                className={`text-sm md:text-base ${
+                  scrolled && !isDark
+                    ? "text-[#01579b]"
+                    : "bg-gradient-to-r from-yellow-300 to-yellow-500 bg-clip-text text-transparent"
+                }`}
+              >
                 Unidad Educativa Particular La Voz de Cristo
               </h3>
-              <p className="text-xs text-gray-300">Plataforma Educativa</p>
+              <p
+                className={`text-xs ${
+                  scrolled && !isDark ? "text-slate-600" : "text-gray-300"
+                }`}
+              >
+                Plataforma Educativa
+              </p>
             </div>
           </div>
 
