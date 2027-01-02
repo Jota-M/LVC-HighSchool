@@ -9,11 +9,6 @@ import {
   useTheme,
   Fade,
   keyframes,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  DialogContentText,
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -24,6 +19,7 @@ import { useRouter } from 'next/navigation';
 import { usePeriodosVacacionales } from '@/hooks/useCursosVacacionales';
 import { PeriodosTable } from '@/components/cursosVacacionales/PeriodosTable';
 import { PeriodoFormModal } from '@/components/cursosVacacionales/PeriodoFormModal';
+import { VacacionalConfirmDeleteDialog } from '@/components/cursosVacacionales/VacacionalModalShell';
 import { PeriodoVacacional } from '@/types/cursoVacacionalTypes';
 
 const bounce = keyframes`
@@ -255,58 +251,26 @@ export const Periodos: React.FC = () => {
       />
 
       {/* Dialog de confirmación de eliminación */}
-      <Dialog
+      <VacacionalConfirmDeleteDialog
         open={deleteDialogOpen}
         onClose={handleDeleteCancel}
-        PaperProps={{
-          sx: {
-            borderRadius: '20px',
-            backgroundColor: isDark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.98)',
-            backdropFilter: 'blur(20px)',
-          },
-        }}
-      >
-        <DialogTitle sx={{ fontWeight: 700 }}>
-          ¿Eliminar periodo?
-        </DialogTitle>
-        <DialogContent>
-          <DialogContentText>
+        onConfirm={handleDeleteConfirm}
+        eyebrow="Periodos · Eliminar"
+        title="¿Eliminar periodo?"
+        description={
+          <>
             ¿Estás seguro de que deseas eliminar el periodo{' '}
             <strong>{periodoToDelete?.nombre}</strong>?
-            {periodoToDelete?.total_cursos && periodoToDelete.total_cursos > 0 && (
-              <Box sx={{ mt: 2, color: 'error.main' }}>
-                ⚠️ Este periodo tiene {periodoToDelete.total_cursos} curso(s) asociado(s).
-              </Box>
-            )}
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions sx={{ p: 3, gap: 2 }}>
-          <Button
-            onClick={handleDeleteCancel}
-            variant="outlined"
-            sx={{
-              borderRadius: '12px',
-              textTransform: 'none',
-              fontWeight: 600,
-            }}
-          >
-            Cancelar
-          </Button>
-          <Button
-            onClick={handleDeleteConfirm}
-            variant="contained"
-            color="error"
-            disabled={isDeleting}
-            sx={{
-              borderRadius: '12px',
-              textTransform: 'none',
-              fontWeight: 600,
-            }}
-          >
-            {isDeleting ? 'Eliminando...' : 'Eliminar'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </>
+        }
+        warning={
+          periodoToDelete?.total_cursos && periodoToDelete.total_cursos > 0
+            ? `Este periodo tiene ${periodoToDelete.total_cursos} curso(s) asociado(s).`
+            : undefined
+        }
+        warningSeverity="error"
+        isLoading={isDeleting}
+      />
     </Box>
   );
 };

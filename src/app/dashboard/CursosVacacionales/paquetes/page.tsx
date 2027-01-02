@@ -9,11 +9,6 @@ import {
   useTheme,
   Fade,
   keyframes,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  DialogContentText,
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -24,6 +19,7 @@ import { useRouter } from 'next/navigation';
 import { usePaquetesVacacionalesAdmin } from '@/hooks/useCursosVacacionales';
 import { PaquetesTable } from '@/components/cursosVacacionales/PaquetesTable';
 import { PaqueteFormModal } from '@/components/cursosVacacionales/PaqueteFormModal';
+import { VacacionalConfirmDeleteDialog } from '@/components/cursosVacacionales/VacacionalModalShell';
 import { PaqueteVacacional } from '@/types/cursoVacacionalTypes';
 
 const bounce = keyframes`
@@ -226,49 +222,26 @@ export const Paquetes: React.FC = () => {
       />
 
       {/* Dialog de confirmación de eliminación */}
-      <Dialog
+      <VacacionalConfirmDeleteDialog
         open={deleteDialogOpen}
         onClose={handleDeleteCancel}
-        PaperProps={{
-          sx: {
-            borderRadius: '20px',
-            backgroundColor: isDark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.98)',
-            backdropFilter: 'blur(20px)',
-          },
-        }}
-      >
-        <DialogTitle sx={{ fontWeight: 700 }}>¿Eliminar paquete?</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
+        onConfirm={handleDeleteConfirm}
+        eyebrow="Tarifas y paquetes · Eliminar"
+        title="¿Eliminar paquete?"
+        description={
+          <>
             ¿Estás seguro de que deseas eliminar el paquete{' '}
             <strong>{paqueteToDelete?.nombre}</strong>?
-            {(paqueteToDelete?.total_inscripciones ?? 0) > 0 && (
-              <Box sx={{ mt: 2, color: 'warning.main' }}>
-                ⚠️ Este paquete tiene {paqueteToDelete?.total_inscripciones} inscripción(es) histórica(s).
-                Se desactivará para nuevas inscripciones sin afectar el historial.
-              </Box>
-            )}
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions sx={{ p: 3, gap: 2 }}>
-          <Button
-            onClick={handleDeleteCancel}
-            variant="outlined"
-            sx={{ borderRadius: '12px', textTransform: 'none', fontWeight: 600 }}
-          >
-            Cancelar
-          </Button>
-          <Button
-            onClick={handleDeleteConfirm}
-            variant="contained"
-            color="error"
-            disabled={isDeleting}
-            sx={{ borderRadius: '12px', textTransform: 'none', fontWeight: 600 }}
-          >
-            {isDeleting ? 'Eliminando...' : 'Eliminar'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </>
+        }
+        warning={
+          (paqueteToDelete?.total_inscripciones ?? 0) > 0
+            ? `Este paquete tiene ${paqueteToDelete?.total_inscripciones} inscripción(es) histórica(s). Se desactivará para nuevas inscripciones sin afectar el historial.`
+            : undefined
+        }
+        warningSeverity="warning"
+        isLoading={isDeleting}
+      />
     </Box>
   );
 };

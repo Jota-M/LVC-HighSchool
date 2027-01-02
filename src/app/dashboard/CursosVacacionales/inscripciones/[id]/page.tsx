@@ -20,11 +20,10 @@ import {
   IconButton,
   Tooltip,
   Dialog,
-  DialogTitle,
   DialogContent,
-  DialogActions,
   TextField,
   MenuItem,
+  CircularProgress,
 } from '@mui/material';
 import {
   ArrowBack,
@@ -56,6 +55,11 @@ import {
   useInscripcionesVacacionales,
   useInscripcionPDF,
 } from '@/hooks/useCursosVacacionales';
+import {
+  useVacacionalModalTheme,
+  VacacionalModalHeader,
+  VacacionalModalFooter,
+} from '@/components/cursosVacacionales/VacacionalModalShell';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { EstadoInscripcionVacacional } from '@/types/cursoVacacionalTypes';
@@ -70,6 +74,15 @@ export const InscripcionDetalle: React.FC = () => {
   const router = useRouter();
   const params = useParams();
   const isDark = theme.palette.mode === 'dark';
+  const {
+    brand: modalBrand,
+    bgField: modalBgField,
+    borderField: modalBorderField,
+    paperSx: modalPaperSx,
+    fieldSx: modalFieldSx,
+    primaryBtnSx: modalPrimaryBtnSx,
+    cancelBtnSx: modalCancelBtnSx,
+  } = useVacacionalModalTheme();
   const inscripcionId = params?.id ? parseInt(params.id as string) : null;
 
   const [estadoDialogOpen, setEstadoDialogOpen] = useState(false);
@@ -1011,42 +1024,63 @@ export const InscripcionDetalle: React.FC = () => {
       {/* Dialog de Cambio de Estado */}
       <Dialog
         open={estadoDialogOpen}
-        onClose={() => setEstadoDialogOpen(false)}
+        onClose={() => {
+          if (!isCambiandoEstado) setEstadoDialogOpen(false);
+        }}
         maxWidth="sm"
         fullWidth
-        PaperProps={{
-          sx: {
-            borderRadius: '20px',
-            backgroundColor: isDark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.98)',
-            backdropFilter: 'blur(20px)',
-          },
-        }}
+        PaperProps={{ sx: modalPaperSx }}
       >
-        <DialogTitle sx={{ fontWeight: 700, pb: 1 }}>
-          Cambiar Estado de Inscripción
-        </DialogTitle>
-        <DialogContent>
-          <Box sx={{ mb: 2, p: 2, borderRadius: '12px', bgcolor: isDark ? alpha('#fff', 0.05) : alpha('#000', 0.02) }}>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-              <strong>Estado actual:</strong> {getEstadoConfig(inscripcion?.estado || 'pendiente').label}
-            </Typography>
-            <Typography variant="caption" color="text.secondary">
-              {inscripcion?.nombres} {inscripcion?.apellido_paterno}
-            </Typography>
+        <VacacionalModalHeader
+          eyebrow={`Inscripción · ${inscripcion.codigo_inscripcion}`}
+          title="Cambiar estado"
+          icon={<Edit />}
+          onClose={() => setEstadoDialogOpen(false)}
+          disabled={isCambiandoEstado}
+        />
+        <DialogContent sx={{ px: 3, py: 3 }}>
+          <Box
+            sx={{
+              mb: 2.5,
+              p: 1.75,
+              borderRadius: '12px',
+              bgcolor: modalBgField,
+              border: `1px solid ${modalBorderField}`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 2,
+              flexWrap: 'wrap',
+            }}
+          >
+            <Box>
+              <Typography variant="body2" fontWeight={700}>
+                {inscripcion?.nombres} {inscripcion?.apellido_paterno}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Estado actual: {getEstadoConfig(inscripcion?.estado || 'pendiente').label}
+              </Typography>
+            </Box>
+            <Chip
+              label={getEstadoConfig(inscripcion?.estado || 'pendiente').label}
+              size="small"
+              sx={{
+                fontWeight: 700,
+                bgcolor: alpha(getEstadoConfig(inscripcion?.estado || 'pendiente').color, 0.14),
+                color: getEstadoConfig(inscripcion?.estado || 'pendiente').color,
+                border: `1px solid ${alpha(getEstadoConfig(inscripcion?.estado || 'pendiente').color, 0.3)}`,
+              }}
+            />
           </Box>
 
-          <Stack spacing={3} sx={{ mt: 2 }}>
+          <Stack spacing={2.25}>
             <TextField
               select
               label="Nuevo Estado"
               fullWidth
               value={nuevoEstado}
               onChange={(e) => setNuevoEstado(e.target.value as EstadoInscripcionVacacional)}
-              sx={{
-                '& .MuiOutlinedInput-root': {
-                  borderRadius: '12px',
-                },
-              }}
+              sx={modalFieldSx}
             >
               <MenuItem value="pendiente">
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -1102,18 +1136,21 @@ export const InscripcionDetalle: React.FC = () => {
                 onChange={(e) => setMotivoRechazo(e.target.value)}
                 placeholder="Especifique el motivo del rechazo..."
                 required
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                  },
-                }}
+                sx={modalFieldSx}
               />
             )}
 
             {/* Ayuda visual de flujo de estados */}
-            <Box sx={{ p: 2, borderRadius: '12px', bgcolor: alpha('#3b82f6', 0.05), border: `1px solid ${alpha('#3b82f6', 0.2)}` }}>
-              <Typography variant="caption" sx={{ fontWeight: 600, color: '#3b82f6', mb: 1, display: 'block' }}>
-                📋 Flujo recomendado:
+            <Box
+              sx={{
+                p: 1.75,
+                borderRadius: '12px',
+                background: alpha(modalBrand, 0.08),
+                border: `1px solid ${alpha(modalBrand, 0.2)}`,
+              }}
+            >
+              <Typography variant="caption" sx={{ fontWeight: 700, color: modalBrand, mb: 0.75, display: 'block' }}>
+                Flujo recomendado
               </Typography>
               <Typography variant="caption" color="text.secondary" display="block">
                 1. <strong>Pendiente</strong> → Inscripción recibida
@@ -1130,15 +1167,11 @@ export const InscripcionDetalle: React.FC = () => {
             </Box>
           </Stack>
         </DialogContent>
-        <DialogActions sx={{ p: 3, gap: 2 }}>
+        <VacacionalModalFooter>
           <Button
             onClick={() => setEstadoDialogOpen(false)}
-            variant="outlined"
-            sx={{
-              borderRadius: '12px',
-              textTransform: 'none',
-              fontWeight: 600,
-            }}
+            disabled={isCambiandoEstado}
+            sx={modalCancelBtnSx}
           >
             Cancelar
           </Button>
@@ -1146,19 +1179,18 @@ export const InscripcionDetalle: React.FC = () => {
             onClick={handleCambiarEstado}
             variant="contained"
             disabled={isCambiandoEstado || (nuevoEstado === 'rechazado' && !motivoRechazo.trim())}
-            sx={{
-              borderRadius: '12px',
-              textTransform: 'none',
-              fontWeight: 600,
-              background: isDark
-                ? 'linear-gradient(135deg, #facc15 0%, #f59e0b 100%)'
-                : 'linear-gradient(135deg, #0288d1 0%, #01579b 100%)',
-              color: isDark ? '#000' : '#fff',
-            }}
+            startIcon={
+              isCambiandoEstado ? (
+                <CircularProgress size={16} color="inherit" />
+              ) : (
+                <CheckCircle sx={{ fontSize: 18 }} />
+              )
+            }
+            sx={modalPrimaryBtnSx}
           >
-            {isCambiandoEstado ? 'Cambiando...' : 'Cambiar Estado'}
+            {isCambiandoEstado ? 'Cambiando...' : 'Guardar estado'}
           </Button>
-        </DialogActions>
+        </VacacionalModalFooter>
       </Dialog>
 
       {/* Dialog para ver comprobante completo */}
@@ -1167,49 +1199,74 @@ export const InscripcionDetalle: React.FC = () => {
         onClose={() => setComprobanteDialogOpen(false)}
         maxWidth="md"
         fullWidth
-        PaperProps={{
-          sx: {
-            borderRadius: '20px',
-            backgroundColor: isDark ? 'rgba(15, 23, 42, 0.96)' : '#ffffff',
-          },
-        }}
+        PaperProps={{ sx: modalPaperSx }}
       >
-        <DialogTitle sx={{ fontWeight: 700, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span>Comprobante de Pago {inscripcion.numero_referencia ? `— N° ${inscripcion.numero_referencia}` : ''}</span>
-          {inscripcion.comprobante_pago_url && (
-            <Button
-              component="a"
-              href={inscripcion.comprobante_pago_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              size="small"
-              endIcon={<OpenInNew />}
-              sx={{ textTransform: 'none', fontWeight: 600 }}
-            >
-              Abrir en pestaña
-            </Button>
-          )}
-        </DialogTitle>
-        <DialogContent sx={{ textAlign: 'center', p: 2 }}>
+        <VacacionalModalHeader
+          eyebrow={inscripcion.numero_referencia ? `Referencia · N° ${inscripcion.numero_referencia}` : 'Verificación de pago'}
+          title="Comprobante de pago"
+          icon={<ReceiptLong />}
+          onClose={() => setComprobanteDialogOpen(false)}
+          rightExtra={
+            inscripcion.comprobante_pago_url ? (
+              <Button
+                component="a"
+                href={inscripcion.comprobante_pago_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                size="small"
+                endIcon={<OpenInNew sx={{ fontSize: 15 }} />}
+                sx={{
+                  borderRadius: '9px',
+                  textTransform: 'none',
+                  fontWeight: 700,
+                  fontSize: '0.78rem',
+                  color: modalBrand,
+                  border: `1px solid ${alpha(modalBrand, 0.3)}`,
+                  px: 1.5,
+                  height: 32,
+                  '&:hover': {
+                    background: alpha(modalBrand, 0.1),
+                    borderColor: modalBrand,
+                  },
+                }}
+              >
+                Abrir
+              </Button>
+            ) : undefined
+          }
+        />
+        <DialogContent sx={{ textAlign: 'center', p: 3 }}>
           {inscripcion.comprobante_pago_url && (
             <Box
-              component="img"
-              src={inscripcion.comprobante_pago_url}
-              alt="Comprobante de pago completo"
               sx={{
+                p: 1.5,
+                borderRadius: '14px',
+                bgcolor: modalBgField,
+                border: `1px solid ${modalBorderField}`,
+                display: 'inline-flex',
+                justifyContent: 'center',
                 maxWidth: '100%',
-                maxHeight: '72vh',
-                objectFit: 'contain',
-                borderRadius: '12px',
               }}
-            />
+            >
+              <Box
+                component="img"
+                src={inscripcion.comprobante_pago_url}
+                alt="Comprobante de pago completo"
+                sx={{
+                  maxWidth: '100%',
+                  maxHeight: '68vh',
+                  objectFit: 'contain',
+                  borderRadius: '10px',
+                }}
+              />
+            </Box>
           )}
         </DialogContent>
-        <DialogActions sx={{ p: 2 }}>
-          <Button onClick={() => setComprobanteDialogOpen(false)} variant="outlined" sx={{ borderRadius: '10px', textTransform: 'none' }}>
+        <VacacionalModalFooter>
+          <Button onClick={() => setComprobanteDialogOpen(false)} sx={modalCancelBtnSx}>
             Cerrar
           </Button>
-        </DialogActions>
+        </VacacionalModalFooter>
       </Dialog>
     </Box>
   );

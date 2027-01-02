@@ -9,11 +9,6 @@ import {
   useTheme,
   Fade,
   keyframes,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  DialogContentText,
   Tabs,
   Tab,
 } from '@mui/material';
@@ -27,6 +22,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { useInscripcionesVacacionales } from '@/hooks/useCursosVacacionales';
 import { InscripcionesTable } from '@/components/cursosVacacionales/InscripcionesTable';
+import { VacacionalConfirmDeleteDialog } from '@/components/cursosVacacionales/VacacionalModalShell';
 import { InscripcionVacacional } from '@/types/cursoVacacionalTypes';
 
 interface TabPanelProps {
@@ -327,57 +323,25 @@ export const Inscripciones: React.FC = () => {
       </Container>
 
       {/* Dialog de confirmación de eliminación */}
-      <Dialog
+      <VacacionalConfirmDeleteDialog
         open={deleteDialogOpen}
         onClose={handleDeleteCancel}
-        PaperProps={{
-          sx: {
-            borderRadius: '20px',
-            backgroundColor: isDark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.98)',
-            backdropFilter: 'blur(20px)',
-          },
-        }}
-      >
-        <DialogTitle sx={{ fontWeight: 700 }}>¿Eliminar inscripción?</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
+        onConfirm={handleDeleteConfirm}
+        eyebrow="Inscripciones · Eliminar"
+        title="¿Eliminar inscripción?"
+        description={
+          <>
             ¿Estás seguro de que deseas eliminar la inscripción de{' '}
             <strong>
               {inscripcionToDelete?.nombres} {inscripcionToDelete?.apellido_paterno}
             </strong>
             ?
-            <Box sx={{ mt: 2, color: 'warning.main' }}>
-              ⚠️ Esta acción liberará un cupo en el curso.
-            </Box>
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions sx={{ p: 3, gap: 2 }}>
-          <Button
-            onClick={handleDeleteCancel}
-            variant="outlined"
-            sx={{
-              borderRadius: '12px',
-              textTransform: 'none',
-              fontWeight: 600,
-            }}
-          >
-            Cancelar
-          </Button>
-          <Button
-            onClick={handleDeleteConfirm}
-            variant="contained"
-            color="error"
-            disabled={isEliminando}
-            sx={{
-              borderRadius: '12px',
-              textTransform: 'none',
-              fontWeight: 600,
-            }}
-          >
-            {isEliminando ? 'Eliminando...' : 'Eliminar'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </>
+        }
+        warning="Esta acción liberará un cupo en el curso."
+        warningSeverity="warning"
+        isLoading={isEliminando}
+      />
     </Box>
   );
 };

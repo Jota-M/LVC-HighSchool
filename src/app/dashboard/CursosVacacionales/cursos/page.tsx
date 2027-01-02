@@ -9,11 +9,6 @@ import {
   useTheme,
   Fade,
   keyframes,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  DialogContentText,
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -24,6 +19,7 @@ import { useRouter } from 'next/navigation';
 import { useCursosVacacionales } from '@/hooks/useCursosVacacionales';
 import { CursosTable } from '@/components/cursosVacacionales/CursosTable';
 import { CursoFormModal } from '@/components/cursosVacacionales/CursoFormModal';
+import { VacacionalConfirmDeleteDialog } from '@/components/cursosVacacionales/VacacionalModalShell';
 import { CursoVacacional } from '@/types/cursoVacacionalTypes';
 
 const bounce = keyframes`
@@ -260,59 +256,27 @@ export const Cursos: React.FC = () => {
       />
 
       {/* Dialog de confirmación de eliminación */}
-      <Dialog
+      <VacacionalConfirmDeleteDialog
         open={deleteDialogOpen}
         onClose={handleDeleteCancel}
-        PaperProps={{
-          sx: {
-            borderRadius: '20px',
-            backgroundColor: isDark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.98)',
-            backdropFilter: 'blur(20px)',
-          },
-        }}
-      >
-        <DialogTitle sx={{ fontWeight: 700 }}>
-          ¿Eliminar curso?
-        </DialogTitle>
-        <DialogContent>
-          <DialogContentText>
+        onConfirm={handleDeleteConfirm}
+        eyebrow="Cursos vacacionales · Eliminar"
+        title="¿Eliminar curso?"
+        description={
+          <>
             ¿Estás seguro de que deseas eliminar el curso{' '}
             <strong>{cursoToDelete?.nombre}</strong>?
-            {cursoToDelete?.cupos_ocupados && cursoToDelete.cupos_ocupados > 0 && (
-              <Box sx={{ mt: 2, color: 'error.main' }}>
-                ⚠️ Este curso tiene {cursoToDelete.cupos_ocupados} estudiante(s) inscrito(s).
-                No se puede eliminar un curso con inscripciones activas.
-              </Box>
-            )}
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions sx={{ p: 3, gap: 2 }}>
-          <Button
-            onClick={handleDeleteCancel}
-            variant="outlined"
-            sx={{
-              borderRadius: '12px',
-              textTransform: 'none',
-              fontWeight: 600,
-            }}
-          >
-            Cancelar
-          </Button>
-          <Button
-            onClick={handleDeleteConfirm}
-            variant="contained"
-            color="error"
-            disabled={isDeleting || (cursoToDelete?.cupos_ocupados ?? 0) > 0}
-            sx={{
-              borderRadius: '12px',
-              textTransform: 'none',
-              fontWeight: 600,
-            }}
-          >
-            {isDeleting ? 'Eliminando...' : 'Eliminar'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </>
+        }
+        warning={
+          cursoToDelete?.cupos_ocupados && cursoToDelete.cupos_ocupados > 0
+            ? `Este curso tiene ${cursoToDelete.cupos_ocupados} estudiante(s) inscrito(s). No se puede eliminar un curso con inscripciones activas.`
+            : undefined
+        }
+        warningSeverity="error"
+        isLoading={isDeleting}
+        confirmDisabled={(cursoToDelete?.cupos_ocupados ?? 0) > 0}
+      />
     </Box>
   );
 };
