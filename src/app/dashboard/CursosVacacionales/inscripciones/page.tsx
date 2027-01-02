@@ -27,8 +27,6 @@ import {
 import { useRouter } from 'next/navigation';
 import { useInscripcionesVacacionales } from '@/hooks/useCursosVacacionales';
 import { InscripcionesTable } from '@/components/cursosVacacionales/InscripcionesTable';
-// ✅ CAMBIADO: Importación del modal correcto
-import InscripcionFormModal from '@/components/cursosVacacionales/inscripcion/InscripcionModal';
 import { InscripcionVacacional } from '@/types/cursoVacacionalTypes';
 
 interface TabPanelProps {
@@ -56,7 +54,6 @@ export const Inscripciones: React.FC = () => {
   const isDark = theme.palette.mode === 'dark';
   const [activeTab, setActiveTab] = useState(0);
 
-  const [formModalOpen, setFormModalOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [inscripcionToDelete, setInscripcionToDelete] = useState<InscripcionVacacional | null>(null);
 
@@ -80,7 +77,7 @@ export const Inscripciones: React.FC = () => {
   };
 
   const handleNuevaInscripcion = () => {
-    setFormModalOpen(true);
+    router.push('/dashboard/CursosVacacionales/inscripciones/nueva');
   };
 
   const handleView = (inscripcion: InscripcionVacacional) => {
@@ -103,10 +100,6 @@ export const Inscripciones: React.FC = () => {
   const handleDeleteCancel = () => {
     setDeleteDialogOpen(false);
     setInscripcionToDelete(null);
-  };
-
-  const handleCloseFormModal = () => {
-    setFormModalOpen(false);
   };
 
   const handleSearch = (search: string) => {
@@ -332,9 +325,6 @@ export const Inscripciones: React.FC = () => {
           </Fade>
         </TabPanel>
       </Container>
-
-      {/* Modal de Formulario - ✅ COMPONENTE CORRECTO */}
-      <InscripcionFormModal open={formModalOpen} onClose={handleCloseFormModal} />
 
       {/* Dialog de confirmación de eliminación */}
       <Dialog

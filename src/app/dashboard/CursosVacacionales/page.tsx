@@ -37,7 +37,6 @@ import { CursosPopulares } from '@/components/cursosVacacionales/CursosPopulares
 import { InscripcionesRecientes } from '@/components/cursosVacacionales/InscripcionesRecientes';
 import { OcupacionCursosTab } from '@/components/cursosVacacionales/OcupacionCursosTab';
 import { PendientesVerificacionTab } from '@/components/cursosVacacionales/PendientesVerificacionTab';
-import InscripcionFormModal from '@/components/cursosVacacionales/inscripcion/InscripcionModal';
 import { bounce, usePalette } from '@/components/cursosVacacionales/common';
 
 export const CursosVacacionales: React.FC = () => {
@@ -47,7 +46,6 @@ export const CursosVacacionales: React.FC = () => {
 
   // 0: Panel General, 1: Ocupación de Cursos, 2: Pagos Pendientes
   const [activeTab, setActiveTab] = useState(0);
-  const [inscripcionModalOpen, setInscripcionModalOpen] = useState(false);
 
   const { periodo, isLoading: loadingPeriodo, hayPeriodoActivo } = usePeriodoActivo();
   const { estadisticas, isLoading: loadingEstadisticas } = useEstadisticasPeriodo(
@@ -64,11 +62,6 @@ export const CursosVacacionales: React.FC = () => {
     queryClient.invalidateQueries({ queryKey: ['cursos-ocupacion-panel'] });
     queryClient.invalidateQueries({ queryKey: ['inscripciones-recientes'] });
     queryClient.invalidateQueries({ queryKey: ['inscripciones-pendientes-panel'] });
-  };
-
-  const handleCloseInscripcionModal = () => {
-    setInscripcionModalOpen(false);
-    invalidarDashboard();
   };
 
   const handleGestionarPeriodos = () => router.push('/dashboard/CursosVacacionales/periodos');
@@ -230,7 +223,7 @@ export const CursosVacacionales: React.FC = () => {
                   variant="contained"
                   startIcon={<AddIcon />}
                   disabled={!hayPeriodoActivo}
-                  onClick={() => setInscripcionModalOpen(true)}
+                  onClick={() => router.push('/dashboard/CursosVacacionales/inscripciones/nueva')}
                   sx={{
                     borderRadius: '12px',
                     fontWeight: 800,
@@ -470,11 +463,6 @@ export const CursosVacacionales: React.FC = () => {
           </Box>
         </Fade>
 
-        {/* MODAL DE NUEVA INSCRIPCIÓN */}
-        <InscripcionFormModal
-          open={inscripcionModalOpen}
-          onClose={handleCloseInscripcionModal}
-        />
       </Container>
     </Box>
   );
