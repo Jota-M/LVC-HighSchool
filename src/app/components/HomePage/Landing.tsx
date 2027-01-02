@@ -66,31 +66,52 @@ function Landing() {
         position: "relative",
         width: "100%",
         minHeight: "100vh",
-        backgroundImage: {
-          xs: "url('/Fondos/fondo-mobile.webp')",
-          md: "url('/Fondos/fondo-w.png')",
-        },
-        backgroundAttachment: { xs: "scroll", md: "fixed" },
-        backgroundSize: "cover",
-        backgroundPosition: "center",
         overflow: "hidden",
         px: 2,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-
-        "&::before": {
-          content: '""',
-          position: "absolute",
-          top: 0,
-          left: 0,
-          width: "100%",
-          height: "100%",
-          background: "linear-gradient(to right, rgba(0, 0, 0, 0.75) 0%, rgba(0, 0, 0, 0.4) 50%, transparent 100%)",
-          zIndex: 0,
-        },
       }}
     >
+      {/* Capa Día (modo claro) */}
+      <Box
+        aria-hidden="true"
+        sx={{
+          position: "absolute",
+          inset: 0,
+          pointerEvents: "none",
+          zIndex: 0,
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+          backgroundAttachment: { xs: "scroll", md: "fixed" },
+          backgroundImage: {
+            xs: "linear-gradient(to right, rgba(1, 35, 68, 0.72) 0%, rgba(1, 45, 86, 0.36) 52%, rgba(0, 0, 0, 0.08) 100%), url('/Fondos/fondo-mobile-w.webp')",
+            md: "linear-gradient(to right, rgba(1, 35, 68, 0.72) 0%, rgba(1, 45, 86, 0.36) 52%, rgba(0, 0, 0, 0.08) 100%), url('/Fondos/fondo-w.webp')",
+          },
+          opacity: isDark ? 0 : 1,
+          transition: "opacity 0.85s ease-in-out",
+        }}
+      />
+
+      {/* Capa Noche (modo oscuro) */}
+      <Box
+        aria-hidden="true"
+        sx={{
+          position: "absolute",
+          inset: 0,
+          pointerEvents: "none",
+          zIndex: 0,
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+          backgroundAttachment: { xs: "scroll", md: "fixed" },
+          backgroundImage: {
+            xs: "linear-gradient(to right, rgba(4, 10, 22, 0.78) 0%, rgba(4, 10, 22, 0.42) 52%, rgba(4, 10, 22, 0.14) 100%), url('/Fondos/fondo-mobile.webp')",
+            md: "linear-gradient(to right, rgba(4, 10, 22, 0.78) 0%, rgba(4, 10, 22, 0.42) 52%, rgba(4, 10, 22, 0.14) 100%), url('/Fondos/fondo.webp')",
+          },
+          opacity: isDark ? 1 : 0,
+          transition: "opacity 0.85s ease-in-out",
+        }}
+      />
       <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;600;700;800;900&family=Bebas+Neue&display=swap" rel="stylesheet"></link>
       <Navbar />
 

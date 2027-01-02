@@ -138,27 +138,45 @@ export default function LoginPage() {
         justifyContent: 'center',
         position: 'relative',
         overflow: 'hidden',
-        backgroundImage: {
-          xs: "url('/Fondos/fondo-mobile.webp')",
-          md: "url('/Fondos/fondo.webp')",
-        },
-        backgroundSize: 'cover',
-        backgroundPosition: 'center',
-        transition: 'background 0.5s ease',
-        "&::before": {
-          content: '""',
-          position: "absolute",
-          top: 0,
-          left: 0,
-          width: "100%",
-          height: "100%",
-          background: isDark
-            ? "rgba(6, 12, 24, 0.82)"
-            : "linear-gradient(135deg, rgba(1, 55, 105, 0.52), rgba(15, 23, 42, 0.50))",
-          zIndex: 0,
-        },
       }}
     >
+      {/* Capa Día (modo claro) */}
+      <Box
+        aria-hidden="true"
+        sx={{
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: 'none',
+          zIndex: 0,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+          backgroundImage: {
+            xs: "linear-gradient(135deg, rgba(1, 55, 105, 0.44), rgba(15, 23, 42, 0.38)), url('/Fondos/fondo-mobile-w.webp')",
+            md: "linear-gradient(135deg, rgba(1, 55, 105, 0.44), rgba(15, 23, 42, 0.38)), url('/Fondos/fondo-w.webp')",
+          },
+          opacity: isDark ? 0 : 1,
+          transition: 'opacity 0.85s ease-in-out',
+        }}
+      />
+
+      {/* Capa Noche (modo oscuro) */}
+      <Box
+        aria-hidden="true"
+        sx={{
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: 'none',
+          zIndex: 0,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+          backgroundImage: {
+            xs: "linear-gradient(135deg, rgba(6, 12, 24, 0.65), rgba(6, 12, 24, 0.58)), url('/Fondos/fondo-mobile.webp')",
+            md: "linear-gradient(135deg, rgba(6, 12, 24, 0.65), rgba(6, 12, 24, 0.58)), url('/Fondos/fondo.webp')",
+          },
+          opacity: isDark ? 1 : 0,
+          transition: 'opacity 0.85s ease-in-out',
+        }}
+      />
       <Container maxWidth="md" sx={{ position: 'relative', zIndex: 1, py: 4 }}>
         <Grid
           container
