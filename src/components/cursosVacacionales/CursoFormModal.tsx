@@ -13,7 +13,6 @@ import {
   Typography,
   Chip,
   Box,
-  IconButton,
   InputAdornment,
   CircularProgress,
   alpha,
@@ -101,10 +100,11 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
   const [activo, setActivo] = useState(true);
   const [errors, setErrors] = useState<FormErrors>({});
 
-  // ⬇️ NUEVOS ESTADOS PARA FOTO
+  // Estados para foto
   const [foto, setFoto] = useState<File | null>(null);
   const [fotoPreview, setFotoPreview] = useState<string | null>(null);
   const [fotoActualUrl, setFotoActualUrl] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
 
   // Resetear formulario
   useEffect(() => {
@@ -149,13 +149,13 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
         setFotoPreview(null);
         setFotoActualUrl(null);
       }
+      setIsDragging(false);
       setErrors({});
     }
   }, [curso, open]);
 
-  // ⬇️ MANEJAR SELECCIÓN DE FOTO
-  const handleFotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  // Procesar archivo de foto (input o drag-and-drop)
+  const processFotoFile = (file: File | undefined) => {
     if (!file) return;
 
     // Validar tipo
@@ -184,7 +184,33 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
     reader.readAsDataURL(file);
   };
 
-  // ⬇️ ELIMINAR FOTO SELECCIONADA
+  // Manejar selección de foto
+  const handleFotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    processFotoFile(e.target.files?.[0]);
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    if (!isDragging) setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    processFotoFile(e.dataTransfer.files?.[0]);
+  };
+
+  const formatFileSize = (bytes: number): string => {
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  };
+
+  // Eliminar foto seleccionada
   const handleRemoverFoto = () => {
     setFoto(null);
     setFotoPreview(null);
@@ -379,148 +405,213 @@ export const CursoFormModal: React.FC<CursoFormModalProps> = ({
             </Grid>
 
             <Grid size={{ xs: 12 }}>
-              <Box
-                sx={{
-                  p: 2,
-                  borderRadius: '14px',
-                  bgcolor: bgField,
-                  border: `1px solid ${borderField}`,
-                  display: 'flex',
-                  gap: 2,
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                }}
-              >
-                {/* Preview de foto actual (al editar) */}
-                {curso && fotoActualUrl && !fotoPreview && (
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/jpg,image/png,image/gif,image/webp"
+                onChange={handleFotoChange}
+                style={{ display: 'none' }}
+              />
+
+              {fotoPreview || (curso && fotoActualUrl) ? (
+                <Box
+                  onDragOver={handleDragOver}
+                  onDragLeave={handleDragLeave}
+                  onDrop={handleDrop}
+                  sx={{
+                    width: '100%',
+                    p: 1.75,
+                    borderRadius: '14px',
+                    bgcolor: isDragging ? alpha(brand, 0.08) : bgField,
+                    border: `1px solid ${isDragging ? brand : errors.foto ? '#ef4444' : borderField}`,
+                    display: 'flex',
+                    flexDirection: { xs: 'column', sm: 'row' },
+                    alignItems: { xs: 'stretch', sm: 'center' },
+                    gap: 2,
+                    transition: 'all 0.2s ease',
+                  }}
+                >
+                  {/* Thumbnail 16:9 */}
                   <Box
                     sx={{
                       position: 'relative',
-                      width: 104,
-                      height: 104,
-                      borderRadius: '12px',
+                      width: { xs: '100%', sm: 176 },
+                      aspectRatio: '16 / 9',
+                      borderRadius: '10px',
                       overflow: 'hidden',
                       flexShrink: 0,
                       border: `1.5px solid ${alpha(brand, 0.35)}`,
+                      bgcolor: isDark ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.05)',
                     }}
                   >
-                    <img
-                      src={fotoActualUrl}
-                      alt="Foto actual"
-                      style={{
+                    <Box
+                      component="img"
+                      src={fotoPreview || fotoActualUrl || ''}
+                      alt={fotoPreview ? 'Vista previa' : 'Imagen actual del curso'}
+                      sx={{
                         width: '100%',
                         height: '100%',
                         objectFit: 'cover',
+                        display: 'block',
                       }}
                     />
-                    <Typography
-                      variant="caption"
+                    <Box
                       sx={{
                         position: 'absolute',
-                        bottom: 0,
-                        left: 0,
-                        right: 0,
-                        bgcolor: 'rgba(0,0,0,0.68)',
-                        color: '#fff',
+                        top: 8,
+                        left: 8,
+                        px: 1,
                         py: 0.25,
-                        fontSize: '0.65rem',
-                        fontWeight: 600,
-                        textAlign: 'center',
+                        borderRadius: '999px',
+                        fontSize: '0.62rem',
+                        fontWeight: 700,
+                        letterSpacing: '0.03em',
+                        bgcolor: fotoPreview ? brand : 'rgba(15, 23, 42, 0.78)',
+                        color: fotoPreview ? (isDark ? '#000' : '#fff') : '#fff',
+                        backdropFilter: 'blur(4px)',
                       }}
                     >
-                      Actual
-                    </Typography>
+                      {fotoPreview ? 'Nueva' : 'Actual'}
+                    </Box>
                   </Box>
-                )}
 
-                {/* Preview de nueva foto */}
-                {fotoPreview && (
+                  {/* Info + acciones */}
+                  <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography variant="body2" fontWeight={700} noWrap>
+                        {foto?.name || 'Imagen actual del curso'}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                        {foto
+                          ? `${formatFileSize(foto.size)} · `
+                          : ''}
+                        JPG, PNG, WEBP o GIF · Máx. 5MB
+                      </Typography>
+                    </Box>
+
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                      <Button
+                        type="button"
+                        variant="outlined"
+                        size="small"
+                        startIcon={<CloudUpload sx={{ fontSize: 16 }} />}
+                        onClick={() => fileInputRef.current?.click()}
+                        sx={{
+                          borderRadius: '10px',
+                          textTransform: 'none',
+                          fontWeight: 700,
+                          px: 1.75,
+                          borderColor: alpha(brand, 0.45),
+                          color: brand,
+                          '&:hover': {
+                            borderColor: brand,
+                            bgcolor: alpha(brand, 0.1),
+                          },
+                        }}
+                      >
+                        Cambiar imagen
+                      </Button>
+
+                      {fotoPreview && (
+                        <Button
+                          type="button"
+                          variant="outlined"
+                          size="small"
+                          startIcon={<Delete sx={{ fontSize: 16 }} />}
+                          onClick={handleRemoverFoto}
+                          sx={{
+                            borderRadius: '10px',
+                            textTransform: 'none',
+                            fontWeight: 700,
+                            px: 1.75,
+                            borderColor: alpha('#ef4444', 0.45),
+                            color: '#ef4444',
+                            '&:hover': {
+                              borderColor: '#ef4444',
+                              bgcolor: alpha('#ef4444', 0.08),
+                            },
+                          }}
+                        >
+                          Quitar
+                        </Button>
+                      )}
+                    </Box>
+                  </Box>
+                </Box>
+              ) : (
+                <Box
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => fileInputRef.current?.click()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      fileInputRef.current?.click();
+                    }
+                  }}
+                  onDragOver={handleDragOver}
+                  onDragLeave={handleDragLeave}
+                  onDrop={handleDrop}
+                  sx={{
+                    width: '100%',
+                    py: 3,
+                    px: 2.5,
+                    borderRadius: '14px',
+                    border: `1.5px dashed ${
+                      errors.foto
+                        ? '#ef4444'
+                        : isDragging
+                        ? brand
+                        : alpha(brand, 0.35)
+                    }`,
+                    bgcolor: isDragging ? alpha(brand, 0.08) : bgField,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    textAlign: 'center',
+                    gap: 1,
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                    '&:hover': {
+                      borderColor: errors.foto ? '#ef4444' : brand,
+                      bgcolor: alpha(brand, 0.06),
+                    },
+                  }}
+                >
                   <Box
                     sx={{
-                      position: 'relative',
-                      width: 104,
-                      height: 104,
-                      borderRadius: '12px',
-                      overflow: 'hidden',
-                      flexShrink: 0,
-                      border: `1.5px solid ${brand}`,
+                      width: 42,
+                      height: 42,
+                      borderRadius: '11px',
+                      bgcolor: alpha(errors.foto ? '#ef4444' : brand, 0.14),
+                      border: `1px solid ${alpha(errors.foto ? '#ef4444' : brand, 0.3)}`,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
                     }}
                   >
-                    <img
-                      src={fotoPreview}
-                      alt="Preview"
-                      style={{
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'cover',
-                      }}
-                    />
-                    <IconButton
-                      size="small"
-                      onClick={handleRemoverFoto}
-                      sx={{
-                        position: 'absolute',
-                        top: 4,
-                        right: 4,
-                        bgcolor: 'rgba(239, 68, 68, 0.92)',
-                        color: '#fff',
-                        '&:hover': {
-                          bgcolor: '#dc2626',
-                        },
-                      }}
-                    >
-                      <Delete sx={{ fontSize: 16 }} />
-                    </IconButton>
+                    <CloudUpload sx={{ color: errors.foto ? '#ef4444' : brand, fontSize: 22 }} />
                   </Box>
-                )}
-
-                {/* Botón para subir foto */}
-                <Box sx={{ flex: 1, minWidth: 200 }}>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/jpeg,image/jpg,image/png,image/gif,image/webp"
-                    onChange={handleFotoChange}
-                    style={{ display: 'none' }}
-                    id="foto-upload"
-                  />
-                  <label htmlFor="foto-upload">
-                    <Button
-                      component="span"
-                      variant="outlined"
-                      startIcon={<CloudUpload />}
-                      fullWidth
-                      sx={{
-                        borderRadius: '12px',
-                        textTransform: 'none',
-                        fontWeight: 700,
-                        py: 1.4,
-                        borderStyle: 'dashed',
-                        borderWidth: '1.5px',
-                        borderColor: alpha(brand, 0.45),
-                        color: brand,
-                        bgcolor: alpha(brand, 0.04),
-                        '&:hover': {
-                          borderStyle: 'dashed',
-                          borderWidth: '1.5px',
-                          borderColor: brand,
-                          bgcolor: alpha(brand, 0.1),
-                        },
-                      }}
-                    >
-                      {fotoPreview || (curso && fotoActualUrl) ? 'Cambiar foto' : 'Subir foto del curso'}
-                    </Button>
-                  </label>
-                  {errors.foto && (
-                    <Typography variant="caption" color="error" sx={{ mt: 0.75, display: 'block' }}>
-                      {errors.foto}
+                  <Box>
+                    <Typography variant="body2" fontWeight={700} color="text.primary">
+                      Subir imagen del curso
                     </Typography>
-                  )}
-                  <Typography variant="caption" color="text.secondary" sx={{ mt: 0.75, display: 'block' }}>
-                    Máximo 5MB. Formatos: JPG, PNG, GIF, WEBP
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
+                      Haz clic o arrastra una imagen aquí
+                    </Typography>
+                  </Box>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.68rem', opacity: 0.85 }}>
+                    JPG, PNG, WEBP o GIF · Máx. 5MB · Recomendado 16:9
                   </Typography>
                 </Box>
-              </Box>
+              )}
+
+              {errors.foto && (
+                <Typography variant="caption" color="error" sx={{ mt: 0.75, display: 'block', fontWeight: 600 }}>
+                  {errors.foto}
+                </Typography>
+              )}
             </Grid>
 
             {/* Fechas y Horarios */}
